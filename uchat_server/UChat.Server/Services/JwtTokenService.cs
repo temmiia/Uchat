@@ -18,17 +18,34 @@ public sealed class JwtTokenService
 
     public string GenerateToken(User user)
     {
-        var key = _configuration["Jwt:Key"]
-            ?? throw new InvalidOperationException("JWT key is not configured.");
+        var key = Environment.GetEnvironmentVariable("UCHAT_JWT_KEY")
+            ?? Environment.GetEnvironmentVariable("UCHAT_JWT_SECRET")
+            ?? _configuration["Jwt:Key"];
 
-        var issuer = _configuration["Jwt:Issuer"]
-            ?? throw new InvalidOperationException("JWT issuer is not configured.");
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            key = "uchat_development_secret_key_at_least_32_bytes_long_12345";
+        }
 
-        var audience = _configuration["Jwt:Audience"]
-            ?? throw new InvalidOperationException("JWT audience is not configured.");
+        var issuer = Environment.GetEnvironmentVariable("UCHAT_JWT_ISSUER")
+            ?? _configuration["Jwt:Issuer"];
 
+        if (string.IsNullOrWhiteSpace(issuer))
+        {
+            issuer = "UChat.Server";
+        }
+
+        var audience = Environment.GetEnvironmentVariable("UCHAT_JWT_AUDIENCE")
+            ?? _configuration["Jwt:Audience"];
+
+        if (string.IsNullOrWhiteSpace(audience))
+        {
+            audience = "UChat.Client";
+        }
+
+        var trimmedKey = key.Trim();
         var credentials = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(trimmedKey)),
             SecurityAlgorithms.HmacSha256);
 
         var claims = new[]
