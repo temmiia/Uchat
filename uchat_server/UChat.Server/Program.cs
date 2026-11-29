@@ -94,6 +94,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<ChatEventPublisher>();
+builder.Services.AddSingleton<UserPresenceTracker>();
 
 
 builder.Services.AddRateLimiter(options =>
