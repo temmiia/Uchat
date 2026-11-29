@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UChat.Application.Auth;
+using UChat.Application.Users;
 using UChat.Server.Services;
 
 namespace UChat.Server.Controllers;
@@ -13,15 +14,18 @@ public sealed class AuthController : ControllerBase
     private readonly RegisterUserService _registerService;
     private readonly LoginUserService _loginService;
     private readonly JwtTokenService _jwtTokenService;
+    private readonly UserProfileService _userProfileService;
 
     public AuthController(
         RegisterUserService registerService,
         LoginUserService loginService,
-        JwtTokenService jwtTokenService)
+        JwtTokenService jwtTokenService,
+        UserProfileService userProfileService)
     {
         _registerService = registerService;
         _loginService = loginService;
         _jwtTokenService = jwtTokenService;
+        _userProfileService = userProfileService;
     }
 
     [AllowAnonymous]
@@ -81,20 +85,27 @@ public sealed class AuthController : ControllerBase
 
     [Authorize]
     [HttpGet("me")]
-    public IActionResult Me()
+    public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
-        var accountId = User.FindFirst(
-            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var accountId = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+            ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
 
         if (string.IsNullOrWhiteSpace(accountId))
         {
             return Unauthorized();
         }
 
-        return Ok(new
+        var profile = await _userProfileService.GetProfileByAccountIdAsync(accountId, cancellationToken);
+        if (profile is null)
         {
-            accountId,
-            username = User.Identity?.Name
-        });
+            return Ok(new
+            {
+                accountId,
+                username = User.Identity?.Name
+            });
+        }
+
+        return Ok(profile);
     }
 }

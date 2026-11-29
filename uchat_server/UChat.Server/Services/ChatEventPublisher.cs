@@ -83,6 +83,19 @@ public sealed class ChatEventPublisher
                 cancellationToken);
     }
 
+    public Task PublishUserPresenceChangedAsync(
+        string username,
+        bool isOnline,
+        CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All
+            .SendAsync(
+                "UserPresenceChanged",
+                username,
+                isOnline,
+                cancellationToken);
+    }
+
     private static object CreateMessagePayload(
         Message message)
     {

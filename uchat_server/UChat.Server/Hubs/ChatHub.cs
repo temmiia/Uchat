@@ -15,15 +15,18 @@ public sealed class ChatHub : Hub
     private readonly AppDbContext _dbContext;
     private readonly MessageService _messageService;
     private readonly ChatEventPublisher _eventPublisher;
+    private readonly UserPresenceTracker _presenceTracker;
 
     public ChatHub(
         AppDbContext dbContext,
         MessageService messageService,
-        ChatEventPublisher eventPublisher)
+        ChatEventPublisher eventPublisher,
+        UserPresenceTracker presenceTracker)
     {
         _dbContext = dbContext;
         _messageService = messageService;
         _eventPublisher = eventPublisher;
+        _presenceTracker = presenceTracker;
     }
 
     private string? AccountId =>
@@ -31,6 +34,15 @@ public sealed class ChatHub : Hub
             JwtRegisteredClaimNames.Sub)
         ?? Context.User?.FindFirstValue(
             ClaimTypes.NameIdentifier);
+
+    private string? UserName =>
+        Context.User?.FindFirstValue(
+            JwtRegisteredClaimNames.UniqueName)
+        ?? Context.User?.FindFirstValue(
+            ClaimTypes.Name)
+        ?? Context.User?.FindFirstValue(
+            "unique_name")
+        ?? Context.User?.Identity?.Name;
 
     public override async Task OnConnectedAsync()
     {
@@ -47,7 +59,43 @@ public sealed class ChatHub : Hub
             GetAccountGroup(accountId),
             Context.ConnectionAborted);
 
+        var username = UserName;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            var isFirst = await _presenceTracker.TrackConnectionAsync(username, Context.ConnectionId);
+            if (isFirst)
+            {
+                await _eventPublisher.PublishUserPresenceChangedAsync(
+                    username,
+                    true,
+                    Context.ConnectionAborted);
+            }
+        }
+
         await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        var username = UserName;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            var isLast = await _presenceTracker.UntrackConnectionAsync(username, Context.ConnectionId);
+            if (isLast)
+            {
+                await _eventPublisher.PublishUserPresenceChangedAsync(
+                    username,
+                    false,
+                    CancellationToken.None);
+            }
+        }
+
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    public Task<IReadOnlyList<string>> GetOnlineUsers()
+    {
+        return _presenceTracker.GetOnlineUsersAsync();
     }
 
     public static string GetAccountGroup(string accountId)

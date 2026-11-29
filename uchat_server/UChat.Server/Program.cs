@@ -31,6 +31,7 @@ builder.Services.AddDbContext<AppDbContext>();
 builder.Services.AddScoped<IUserRepository, EfUserRepository>();
 builder.Services.AddScoped<RegisterUserService>();
 builder.Services.AddScoped<SearchUsersService>();
+builder.Services.AddScoped<UserProfileService>();
 
 builder.Services.AddScoped<IMessageRepository, EfMessageRepository>();
 builder.Services.AddScoped<MessageService>();
@@ -93,6 +94,7 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<ChatEventPublisher>();
+builder.Services.AddSingleton<UserPresenceTracker>();
 
 
 builder.Services.AddRateLimiter(options =>
