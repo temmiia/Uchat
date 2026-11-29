@@ -23,6 +23,11 @@
             <GradientStop Color="#A855F7" Offset="1"/>
         </LinearGradientBrush>
 
+        <LinearGradientBrush x:Key="SelectedChatGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Color="#4A217A" Offset="0"/>
+            <GradientStop Color="#2A1248" Offset="1"/>
+        </LinearGradientBrush>
+
         <Color x:Key="SystemAccentColor">#8B5CF6</Color>
     </Application.Resources>
 

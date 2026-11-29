@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -26,6 +27,26 @@ public partial class MainWindow : Window
         {
             await viewModel.DisposeAsync();
         };
+    }
+
+    private void OnMessageContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control control &&
+            control.DataContext is Models.ChatMessage message &&
+            !message.IsOwnMessage)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnMessageContextMenuOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu &&
+            menu.DataContext is Models.ChatMessage message &&
+            !message.IsOwnMessage)
+        {
+            e.Cancel = true;
+        }
     }
 
     private void OnEditMessageClick(
