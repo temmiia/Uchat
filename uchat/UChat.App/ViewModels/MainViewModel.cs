@@ -48,6 +48,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool isSettingsDialogOpen;
 
     [ObservableProperty]
+    private bool isProfileDialogOpen;
+
+    [ObservableProperty]
     private string selectedMascotColor = "Blue";
 
     [ObservableProperty]
@@ -57,7 +60,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private int selectedMascotColorIndex = 3;
 
     [ObservableProperty]
-    private int selectedMascotHatIndex = 2;
+    private int selectedMascotHatIndex = 3;
 
     [ObservableProperty]
     private int selectedThemeIndex;
@@ -266,6 +269,18 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         IsSettingsDialogOpen = false;
     }
 
+    [RelayCommand]
+    private void OpenProfileDialog()
+    {
+        IsProfileDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseProfileDialog()
+    {
+        IsProfileDialogOpen = false;
+    }
+
     partial void OnSelectedMascotColorIndexChanged(int value)
     {
         SelectedMascotColor = value switch
@@ -282,7 +297,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         SelectedMascotHat = value switch
         {
             1 => "Luffy",
-            2 => "None",
+            2 => "Christmas",
+            3 => "None",
             _ => "Witch"
         };
     }
@@ -307,7 +323,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         SelectedMascotHatIndex = hat switch
         {
             "Luffy" => 1,
-            "None" => 2,
+            "Christmas" or "Santa" => 2,
+            "None" => 3,
             _ => 0
         };
     }

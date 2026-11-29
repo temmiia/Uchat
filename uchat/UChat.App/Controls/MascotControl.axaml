@@ -19,7 +19,7 @@
                Margin="6,-34,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/witch_hat.png"
+               Source="avares://UChat.App/Assets/hat/witch_hat.png"
                Stretch="Uniform"
                IsVisible="False"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -30,12 +30,28 @@
                Margin="-14,-22,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/luffy_hat.png"
+               Source="avares://UChat.App/Assets/hat/luffy_hat.png"
                Stretch="Uniform"
                IsVisible="False"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <Image x:Name="ChristmasHat"
+               ZIndex="1"
+               Width="90"
+               Height="75"
+               Margin="20,-29,0,0"
+               HorizontalAlignment="Left"
+               VerticalAlignment="Top"
+               Source="avares://UChat.App/Assets/hat/christmas_hat.png"
+               Stretch="Uniform"
+               IsVisible="False"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
+               RenderTransformOrigin="50%,50%">
+            <Image.RenderTransform>
+                <RotateTransform Angle="5" />
+            </Image.RenderTransform>
+        </Image>
         <Image x:Name="MascotBody"
-               Source="avares://UChat.App/Assets/mascot_lightblue.png"
+               Source="avares://UChat.App/Assets/mascot/mascot_lightblue.png"
                Stretch="Uniform"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
         <Image x:Name="LeftPupil"
@@ -44,7 +60,7 @@
                Margin="29.2,35.37,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/eye-pupil-left.png"
+               Source="avares://UChat.App/Assets/mascot/eye-pupil-left.png"
                Stretch="Fill"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
         <Image x:Name="RightPupil"
@@ -53,7 +69,7 @@
                Margin="52.7,35.22,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/eye-pupil-right.png"
+               Source="avares://UChat.App/Assets/mascot/eye-pupil-right.png"
                Stretch="Fill"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
         <Image x:Name="LeftLeg"
@@ -62,7 +78,7 @@
                Margin="19,67,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/leg_lightblue.png"
+               Source="avares://UChat.App/Assets/mascot _leg/leg_lightblue.png"
                Stretch="Uniform"
                RenderTransformOrigin="50%,100%"
                RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -72,7 +88,7 @@
                Margin="53,67,0,0"
                HorizontalAlignment="Left"
                VerticalAlignment="Top"
-               Source="avares://UChat.App/Assets/leg_lightblue.png"
+               Source="avares://UChat.App/Assets/mascot _leg/leg_lightblue.png"
                Stretch="Uniform"
                RenderTransformOrigin="50%,100%"
                RenderOptions.BitmapInterpolationMode="HighQuality" />

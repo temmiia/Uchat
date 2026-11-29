@@ -78,6 +78,12 @@
         <Style Selector="Button.RailAction:pressed /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#6D28D9"/>
         </Style>
+        <Style Selector="Button.AvatarBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#25FFFFFF"/>
+        </Style>
+        <Style Selector="Button.AvatarBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#15FFFFFF"/>
+        </Style>
 
         <!-- Input field border: highlight on focus -->
         <Style Selector="Border.InputFrame">
@@ -134,20 +140,25 @@
             <Setter Property="Background" Value="#2A1F47"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard">
-            <Setter Property="Background" Value="{DynamicResource AccentGradientBrush}"/>
-            <Setter Property="BoxShadow" Value="0 6 24 0 #667C3AED"/>
+            <Setter Property="Background" Value="{DynamicResource SelectedChatGradientBrush}"/>
+            <Setter Property="BorderBrush" Value="#5C2D99"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="0 4 16 0 #2E7C3AED"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard TextBlock.ChatName">
             <Setter Property="Foreground" Value="White"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard TextBlock.ChatSub">
-            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="Foreground" Value="#C2B5E2"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard Border.Avatar">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard Border.Avatar TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected Border.ChatCard Border.ChatStatusDot">
+            <Setter Property="BorderBrush" Value="#2A1248"/>
         </Style>
 
         <!-- Messages: incoming on left, outgoing on right -->
@@ -212,7 +223,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <!-- Minimize -->
                 <Button Classes="CaptionBtn" Click="OnMinimizeClick">
-                    <Viewbox Width="12" Height="12">
+                    <Viewbox Width="12" Height="12" Margin="0,0,0,5">
                         <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                               StrokeThickness="2" StrokeLineCap="Round"
                               Data="M5 12 H19" />
@@ -221,16 +232,15 @@
 
                 <!-- Maximize / Restore -->
                 <Button Classes="CaptionBtn" Click="OnMaximizeClick">
-                    <Viewbox Width="12" Height="12">
-                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
-                              Data="M5 3 H19 A2 2 0 0 1 21 5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z" />
-                    </Viewbox>
+                    <Border Width="11" Height="11" Margin="3,2.3,0,0"
+                            BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                            BorderThickness="1"
+                            UseLayoutRounding="True" />
                 </Button>
 
                 <!-- Close -->
                 <Button Classes="CaptionBtn CloseBtn" Click="OnCloseClick">
-                    <Viewbox Width="12" Height="12">
+                    <Viewbox Width="12" Height="12" Margin="0,0,0,0.6">
                         <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                               StrokeThickness="2" StrokeLineCap="Round"
                               Data="M18 6 6 18 M6 6 18 18" />
@@ -242,86 +252,124 @@
         <!-- Main window content -->
         <Grid Grid.Row="1" ColumnDefinitions="56,312,*" Margin="12,0,12,12">
 
-            <StackPanel Grid.Column="0"
-                        Orientation="Vertical"
-                        Spacing="10"
-                        Margin="0,18,12,0">
-                <Button Classes="RailAction"
-                        Command="{Binding ToggleNewChatInputCommand}"
-                        ToolTip.Tip="Username for new chat">
-                    <PathIcon Width="18" Height="18"
-                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                        <PathIcon.Data>
-                            <GeometryGroup>
-                                <StreamGeometry>
-                                    M46.4,69.267
-                                    h33.109
-                                    c2.018,0,3.873-0.818,5.182-2.128
-                                    c1.364-1.309,2.127-3.055,2.127-4.965
-                                    V51.427 v-12.93
-                                    c0-1.418,0.709-2.673,1.8-3.382
-                                    c0.655-0.436,1.473-0.709,2.291-0.709
-                                    c2.291,0,4.091,1.8,4.091,4.092
-                                    v12.93 v10.748
-                                    c0,8.456-6.982,15.276-15.491,15.276
-                                    H47.655 L22.727,94.309
-                                    c-0.927,0.655-2.073,0.818-3.109,0.6
-                                    c-0.164,0-0.382-0.055-0.545-0.164
-                                    c-0.382-0.164-0.764-0.327-1.091-0.6
-                                    c-0.327-0.218-0.655-0.546-0.927-0.927
-                                    c-0.491-0.709-0.709-1.473-0.709-2.291
-                                    V76.851 C9.8,75.105,5,69.213,5,62.175
-                                    V51.427 V19.73 v-0.382
-                                    l0.055-0.6 l0.055-0.055
-                                    C5.927,10.947,12.473,5,20.436,5
-                                    h41.073 C63.8,5,65.6,6.8,65.6,9.092
-                                    c0,2.237-1.8,4.092-4.091,4.092
-                                    H20.436 c-3.764,0-6.764,2.782-7.2,6.274
-                                    v0.109 l-0.055,0.327 v31.534 v10.748
-                                    c0,3.819,3.218,7.092,7.255,7.092
-                                    c2.236,0,4.091,1.855,4.091,4.092
-                                    v9.875 l19.582-13.257
-                                    c0.273-0.164,0.545-0.327,0.818-0.436
-                                    c0.218-0.109,0.436-0.164,0.655-0.164
-                                    C45.855,69.267,46.127,69.267,46.4,69.267 z
-                                </StreamGeometry>
-                                <StreamGeometry>
-                                    M65.273,17.603
-                                    c0.764-0.764,1.8-1.2,2.891-1.2 h7.255
-                                    V9.092 C75.418,6.8,77.273,5,79.509,5
-                                    C81.8,5,83.6,6.8,83.6,9.092 v7.311 h7.309
-                                    c2.291,0,4.091,1.8,4.091,4.092
-                                    c0,2.237-1.8,4.092-4.091,4.092 H83.6
-                                    v7.256 c0,1.091-0.436,2.128-1.2,2.891
-                                    c-0.709,0.709-1.745,1.2-2.891,1.2
-                                    c-2.236,0-4.091-1.855-4.091-4.092
-                                    v-7.256 h-7.255
-                                    c-2.236,0-4.091-1.855-4.091-4.092
-                                    C64.073,19.348,64.564,18.312,65.273,17.603 z
-                                </StreamGeometry>
-                            </GeometryGroup>
-                        </PathIcon.Data>
-                    </PathIcon>
+            <!-- Left rail navigation -->
+            <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto" Margin="0,18,12,0">
+                <StackPanel Grid.Row="0"
+                            Orientation="Vertical"
+                            Spacing="10">
+                    <Button Classes="RailAction"
+                            Command="{Binding ToggleNewChatInputCommand}"
+                            ToolTip.Tip="Username for new chat">
+                        <PathIcon Width="18" Height="18"
+                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                            <PathIcon.Data>
+                                <GeometryGroup>
+                                    <StreamGeometry>
+                                        M46.4,69.267
+                                        h33.109
+                                        c2.018,0,3.873-0.818,5.182-2.128
+                                        c1.364-1.309,2.127-3.055,2.127-4.965
+                                        V51.427 v-12.93
+                                        c0-1.418,0.709-2.673,1.8-3.382
+                                        c0.655-0.436,1.473-0.709,2.291-0.709
+                                        c2.291,0,4.091,1.8,4.091,4.092
+                                        v12.93 v10.748
+                                        c0,8.456-6.982,15.276-15.491,15.276
+                                        H47.655 L22.727,94.309
+                                        c-0.927,0.655-2.073,0.818-3.109,0.6
+                                        c-0.164,0-0.382-0.055-0.545-0.164
+                                        c-0.382-0.164-0.764-0.327-1.091-0.6
+                                        c-0.327-0.218-0.655-0.546-0.927-0.927
+                                        c-0.491-0.709-0.709-1.473-0.709-2.291
+                                        V76.851 C9.8,75.105,5,69.213,5,62.175
+                                        V51.427 V19.73 v-0.382
+                                        l0.055-0.6 l0.055-0.055
+                                        C5.927,10.947,12.473,5,20.436,5
+                                        h41.073 C63.8,5,65.6,6.8,65.6,9.092
+                                        c0,2.237-1.8,4.092-4.091,4.092
+                                        H20.436 c-3.764,0-6.764,2.782-7.2,6.274
+                                        v0.109 l-0.055,0.327 v31.534 v10.748
+                                        c0,3.819,3.218,7.092,7.255,7.092
+                                        c2.236,0,4.091,1.855,4.091,4.092
+                                        v9.875 l19.582-13.257
+                                        c0.273-0.164,0.545-0.327,0.818-0.436
+                                        c0.218-0.109,0.436-0.164,0.655-0.164
+                                        C45.855,69.267,46.127,69.267,46.4,69.267 z
+                                    </StreamGeometry>
+                                    <StreamGeometry>
+                                        M65.273,17.603
+                                        c0.764-0.764,1.8-1.2,2.891-1.2 h7.255
+                                        V9.092 C75.418,6.8,77.273,5,79.509,5
+                                        C81.8,5,83.6,6.8,83.6,9.092 v7.311 h7.309
+                                        c2.291,0,4.091,1.8,4.091,4.092
+                                        c0,2.237-1.8,4.092-4.091,4.092 H83.6
+                                        v7.256 c0,1.091-0.436,2.128-1.2,2.891
+                                        c-0.709,0.709-1.745,1.2-2.891,1.2
+                                        c-2.236,0-4.091-1.855-4.091-4.092
+                                        v-7.256 h-7.255
+                                        c-2.236,0-4.091-1.855-4.091-4.092
+                                        C64.073,19.348,64.564,18.312,65.273,17.603 z
+                                    </StreamGeometry>
+                                </GeometryGroup>
+                            </PathIcon.Data>
+                        </PathIcon>
+                    </Button>
+                    <Button Classes="RailAction"
+                            Command="{Binding OpenGroupDialogCommand}"
+                            ToolTip.Tip="New group">
+                        <Viewbox Width="18" Height="18">
+                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="2"
+                                  StrokeLineCap="Round"
+                                  StrokeJoin="Round"
+                                  Data="M 16 1.5 A 3.5 3.5 0 1 0 16 8.5 A 3.5 3.5 0 1 0 16 1.5 M 13 10 C 15 9.2 17.5 9.2 20 10.2 C 21.8 11 22.8 12.5 23 14 M 8 7.5 A 3.5 3.5 0 1 0 8 14.5 A 3.5 3.5 0 1 0 8 7.5 M 12 22 H 4 C 2 22 1 20 1.8 18 C 2.8 15.5 5.2 14 8 14 C 10.8 14 13.2 15.5 14.2 18 M 18 15 V 22 M 14.5 18.5 H 21.5" />
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="RailAction" Background="#10FFFFFF"
+                            Command="{Binding OpenSettingsDialogCommand}"
+                            ToolTip.Tip="Settings">
+                        <PathIcon Width="18" Height="18"
+                                  Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M92.9,40c-2-0.2-4.1-0.4-6.5-0.5c-0.8-2.7-1.9-5.3-3.2-7.8c1.6-1.8,3-3.5,4.2-5c0.7-0.9,0.8-2.1,0.1-3c-3.1-4.4-6.9-8.2-11.2-11.2c-0.9-0.7-2.2-0.6-3,0.1c-1.5,1.2-3.2,2.7-5,4.2c-2.5-1.4-5.1-2.4-7.8-3.2C60.4,11.2,60.2,9,60,7.1c-0.1-1.1-1-2-2.1-2.2c-5.3-0.9-10.6-0.9-15.9,0c-1.1,0.2-2,1.1-2.1,2.2c-0.2,1.9-0.4,4.1-0.5,6.5c-2.7,0.8-5.3,1.9-7.8,3.2c-1.8-1.6-3.5-3-5-4.2c-0.9-0.7-2.1-0.8-3-0.1c-4.4,3.1-8.2,6.9-11.2,11.2c-0.7,0.9-0.6,2.2,0.1,3c1.2,1.5,2.7,3.2,4.2,5c-1.4,2.5-2.4,5.1-3.2,7.8C11.2,39.6,9,39.8,7.1,40c-1.1,0.1-2,1-2.2,2.1c-0.5,2.7-0.7,5.3-0.7,7.9c0,2.6,0.2,5.3,0.7,7.9c0.2,1.1,1.1,2,2.2,2.1c1.9,0.2,4.1,0.4,6.5,0.5c0.8,2.7,1.9,5.3,3.2,7.8c-1.6,1.8-3,3.5-4.2,5c-0.7,0.9-0.8,2.1-0.1,3c3.1,4.4,6.9,8.2,11.2,11.2c0.9,0.7,2.2,0.6,3-0.1c1.5-1.3,3.2-2.7,5-4.2c2.5,1.4,5.1,2.4,7.8,3.2c0.2,2.4,0.3,4.6,0.5,6.5c0.1,1.1,1,2,2.1,2.2c2.7,0.5,5.3,0.7,7.9,0.7c2.6,0,5.3-0.2,7.9-0.7c1.1-0.2,2-1.1,2.1-2.2c0.2-1.9,0.4-4.1,0.5-6.5c2.7-0.8,5.3-1.9,7.8-3.2c1.8,1.6,3.5,3,5,4.2c0.9,0.7,2.1,0.8,3,0.1c4.4-3.1,8.2-6.9,11.2-11.2c0.7-0.9,0.6-2.2-0.1-3c-1.2-1.5-2.7-3.2-4.2-5c1.4-2.5,2.4-5.1,3.2-7.8c2.4-0.2,4.6-0.3,6.5-0.5c1.1-0.1,2-1,2.2-2.1c0.5-2.7,0.7-5.3,0.7-7.9c0-2.6-0.2-5.3-0.7-7.9C95,40.9,94.1,40.1,92.9,40z M90.5,55.2c-1.9,0.2-4,0.3-6.2,0.4c-1.1,0.1-2,0.9-2.3,1.9c-0.8,3.4-2.2,6.7-4,9.7c-0.6,0.9-0.5,2.2,0.3,3c1.5,1.7,2.9,3.3,4.1,4.7c-2.1,2.7-4.6,5.2-7.3,7.3c-1.4-1.2-3-2.6-4.7-4.1c-0.8-0.7-2.1-0.8-3-0.3c-3,1.9-6.3,3.2-9.7,4c-1.1,0.3-1.9,1.2-1.9,2.3c-0.1,2.2-0.3,4.3-0.4,6.2c-3.5,0.4-6.9,0.4-10.4,0c-0.2-1.9-0.3-4-0.4-6.2c-0.1-1.1-0.9-2-1.9-2.3c-3.4-0.8-6.7-2.2-9.7-4c-0.9-0.6-2.2-0.5-3,0.3c-1.7,1.5-3.3,2.9-4.7,4.1c-2.7-2.1-5.2-4.6-7.3-7.3c1.2-1.4,2.6-3,4.1-4.7c0.7-0.8,0.8-2,0.3-3c-1.9-3-3.2-6.3-4-9.7c-0.3-1.1-1.2-1.9-2.3-1.9c-2.2-0.1-4.3-0.3-6.2-0.4c-0.2-1.7-0.3-3.5-0.3-5.2c0-1.7,0.1-3.4,0.3-5.2c1.9-0.2,4-0.3,6.2-0.4c1.1-0.1,2-0.9,2.3-1.9c0.8-3.4,2.2-6.7,4-9.7c0.6-0.9,0.5-2.2-0.3-3c-1.5-1.7-2.9-3.3-4.1-4.7c2.1-2.7,4.6-5.2,7.3-7.3c1.4,1.2,3,2.6,4.7,4.1c0.8,0.7,2,0.8,3,0.3c3-1.9,6.3-3.2,9.7-4c1.1-0.3,1.9-1.2,1.9-2.3c0.1-2.2,0.3-4.3,0.4-6.2c3.5-0.4,6.9-0.4,10.4,0c0.2,1.9,0.3,4,0.4,6.2c0.1,1.1,0.9,2,1.9,2.3c3.4,0.8,6.7,2.2,9.7,4c0.9,0.6,2.2,0.5,3-0.3c1.7-1.5,3.3-2.9,4.7-4.1c2.7,2.1,5.2,4.6,7.3,7.3c-1.2,1.4-2.6,3-4.1,4.7c-0.7,0.8-0.8,2.1-0.3,3c1.9,3,3.2,6.3,4,9.7c0.3,1.1,1.2,1.9,2.3,1.9c2.2,0.1,4.3,0.3,6.2,0.4c0.2,1.7,0.3,3.5,0.3,5.2C90.8,51.7,90.7,53.4,90.5,55.2z M50,24.7c-13.9,0-25.3,11.3-25.3,25.3c0,13.9,11.3,25.3,25.3,25.3c13.9,0,25.3-11.3,25.3-25.3C75.3,36.1,63.9,24.7,50,24.7z M50,70.2c-11.1,0-20.2-9.1-20.2-20.2c0-11.1,9.1-20.2,20.2-20.2c11.1,0,20.2,9.1,20.2,20.2C70.2,61.1,61.1,70.2,50,70.2z" />
+                    </Button>
+                </StackPanel>
+
+                <!-- Avatar Profile button at the bottom -->
+                <Button Grid.Row="2"
+                        Classes="AvatarBtn"
+                        Width="56" Height="56"
+                        CornerRadius="28"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        Command="{Binding OpenProfileDialogCommand}"
+                        ToolTip.Tip="Profile">
+                    <Grid Width="50" Height="50">
+                        <!-- Avatar -->
+                        <Border Width="64" Height="56"
+                                CornerRadius="25"
+                                ClipToBounds="True">
+                            <Image Source="avares://UChat.App/Assets/default_avatar.png"
+                                   Stretch="UniformToFill"
+                                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Border>
+
+                        <!-- Online status badge (green dot) -->
+                        <Border Width="14" Height="14"
+                                CornerRadius="7"
+                                Background="#22C55E"
+                                BorderBrush="{DynamicResource CanvasBrush}"
+                                BorderThickness="2"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                Margin="0,0,1,1" />
+                    </Grid>
                 </Button>
-                <Button Classes="RailAction"
-                        Command="{Binding OpenGroupDialogCommand}"
-                        ToolTip.Tip="New group">
-                    <Viewbox Width="18" Height="18">
-                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              StrokeThickness="2"
-                              StrokeLineCap="Round"
-                              StrokeJoin="Round"
-                              Data="M 16 1.5 A 3.5 3.5 0 1 0 16 8.5 A 3.5 3.5 0 1 0 16 1.5 M 13 10 C 15 9.2 17.5 9.2 20 10.2 C 21.8 11 22.8 12.5 23 14 M 8 7.5 A 3.5 3.5 0 1 0 8 14.5 A 3.5 3.5 0 1 0 8 7.5 M 12 22 H 4 C 2 22 1 20 1.8 18 C 2.8 15.5 5.2 14 8 14 C 10.8 14 13.2 15.5 14.2 18 M 18 15 V 22 M 14.5 18.5 H 21.5" />
-                    </Viewbox>
-                </Button>
-                <Button Classes="RailAction" Margin="0,422,0,0" Background="#10FFFFFF"
-                        Command="{Binding OpenSettingsDialogCommand}"
-                        ToolTip.Tip="Settings">
-                    <PathIcon Width="18" Height="18"
-                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                              Data="M92.9,40c-2-0.2-4.1-0.4-6.5-0.5c-0.8-2.7-1.9-5.3-3.2-7.8c1.6-1.8,3-3.5,4.2-5c0.7-0.9,0.8-2.1,0.1-3c-3.1-4.4-6.9-8.2-11.2-11.2c-0.9-0.7-2.2-0.6-3,0.1c-1.5,1.2-3.2,2.7-5,4.2c-2.5-1.4-5.1-2.4-7.8-3.2C60.4,11.2,60.2,9,60,7.1c-0.1-1.1-1-2-2.1-2.2c-5.3-0.9-10.6-0.9-15.9,0c-1.1,0.2-2,1.1-2.1,2.2c-0.2,1.9-0.4,4.1-0.5,6.5c-2.7,0.8-5.3,1.9-7.8,3.2c-1.8-1.6-3.5-3-5-4.2c-0.9-0.7-2.1-0.8-3-0.1c-4.4,3.1-8.2,6.9-11.2,11.2c-0.7,0.9-0.6,2.2,0.1,3c1.2,1.5,2.7,3.2,4.2,5c-1.4,2.5-2.4,5.1-3.2,7.8C11.2,39.6,9,39.8,7.1,40c-1.1,0.1-2,1-2.2,2.1c-0.5,2.7-0.7,5.3-0.7,7.9c0,2.6,0.2,5.3,0.7,7.9c0.2,1.1,1.1,2,2.2,2.1c1.9,0.2,4.1,0.4,6.5,0.5c0.8,2.7,1.9,5.3,3.2,7.8c-1.6,1.8-3,3.5-4.2,5c-0.7,0.9-0.8,2.1-0.1,3c3.1,4.4,6.9,8.2,11.2,11.2c0.9,0.7,2.2,0.6,3-0.1c1.5-1.3,3.2-2.7,5-4.2c2.5,1.4,5.1,2.4,7.8,3.2c0.2,2.4,0.3,4.6,0.5,6.5c0.1,1.1,1,2,2.1,2.2c2.7,0.5,5.3,0.7,7.9,0.7c2.6,0,5.3-0.2,7.9-0.7c1.1-0.2,2-1.1,2.1-2.2c0.2-1.9,0.4-4.1,0.5-6.5c2.7-0.8,5.3-1.9,7.8-3.2c1.8,1.6,3.5,3,5,4.2c0.9,0.7,2.1,0.8,3,0.1c4.4-3.1,8.2-6.9,11.2-11.2c0.7-0.9,0.6-2.2-0.1-3c-1.2-1.5-2.7-3.2-4.2-5c1.4-2.5,2.4-5.1,3.2-7.8c2.4-0.2,4.6-0.3,6.5-0.5c1.1-0.1,2-1,2.2-2.1c0.5-2.7,0.7-5.3,0.7-7.9c0-2.6-0.2-5.3-0.7-7.9C95,40.9,94.1,40.1,92.9,40z M90.5,55.2c-1.9,0.2-4,0.3-6.2,0.4c-1.1,0.1-2,0.9-2.3,1.9c-0.8,3.4-2.2,6.7-4,9.7c-0.6,0.9-0.5,2.2,0.3,3c1.5,1.7,2.9,3.3,4.1,4.7c-2.1,2.7-4.6,5.2-7.3,7.3c-1.4-1.2-3-2.6-4.7-4.1c-0.8-0.7-2.1-0.8-3-0.3c-3,1.9-6.3,3.2-9.7,4c-1.1,0.3-1.9,1.2-1.9,2.3c-0.1,2.2-0.3,4.3-0.4,6.2c-3.5,0.4-6.9,0.4-10.4,0c-0.2-1.9-0.3-4-0.4-6.2c-0.1-1.1-0.9-2-1.9-2.3c-3.4-0.8-6.7-2.2-9.7-4c-0.9-0.6-2.2-0.5-3,0.3c-1.7,1.5-3.3,2.9-4.7,4.1c-2.7-2.1-5.2-4.6-7.3-7.3c1.2-1.4,2.6-3,4.1-4.7c0.7-0.8,0.8-2,0.3-3c-1.9-3-3.2-6.3-4-9.7c-0.3-1.1-1.2-1.9-2.3-1.9c-2.2-0.1-4.3-0.3-6.2-0.4c-0.2-1.7-0.3-3.5-0.3-5.2c0-1.7,0.1-3.4,0.3-5.2c1.9-0.2,4-0.3,6.2-0.4c1.1-0.1,2-0.9,2.3-1.9c0.8-3.4,2.2-6.7,4-9.7c0.6-0.9,0.5-2.2-0.3-3c-1.5-1.7-2.9-3.3-4.1-4.7c2.1-2.7,4.6-5.2,7.3-7.3c1.4,1.2,3,2.6,4.7,4.1c0.8,0.7,2,0.8,3,0.3c3-1.9,6.3-3.2,9.7-4c1.1-0.3,1.9-1.2,1.9-2.3c0.1-2.2,0.3-4.3,0.4-6.2c3.5-0.4,6.9-0.4,10.4,0c0.2,1.9,0.3,4,0.4,6.2c0.1,1.1,0.9,2,1.9,2.3c3.4,0.8,6.7,2.2,9.7,4c0.9,0.6,2.2,0.5,3-0.3c1.7-1.5,3.3-2.9,4.7-4.1c2.7,2.1,5.2,4.6,7.3,7.3c-1.2,1.4-2.6,3-4.1,4.7c-0.7,0.8-0.8,2.1-0.3,3c1.9,3,3.2,6.3,4,9.7c0.3,1.1,1.2,1.9,2.3,1.9c2.2,0.1,4.3,0.3,6.2,0.4c0.2,1.7,0.3,3.5,0.3,5.2C90.8,51.7,90.7,53.4,90.5,55.2z M50,24.7c-13.9,0-25.3,11.3-25.3,25.3c0,13.9,11.3,25.3,25.3,25.3c13.9,0,25.3-11.3,25.3-25.3C75.3,36.1,63.9,24.7,50,24.7z M50,70.2c-11.1,0-20.2-9.1-20.2-20.2c0-11.1,9.1-20.2,20.2-20.2c11.1,0,20.2,9.1,20.2,20.2C70.2,61.1,61.1,70.2,50,70.2z" />
-                </Button>
-            </StackPanel>
+            </Grid>
 
             <!-- ============ SIDEBAR ============ -->
             <Border Grid.Column="1"
@@ -336,8 +384,8 @@
                     <!-- Title stolen by mascot (see MainWindow.axaml.cs) -->
                     <TextBlock x:Name="TitleText"
                                Grid.Row="0"
-                               Text="Messages"
-                               Margin="22,33,18,14"
+                               Text="Chats"
+                               Margin="26,30,18,14"
                                HorizontalAlignment="Left"
                                VerticalAlignment="Top"
                                ZIndex="5"
@@ -359,7 +407,7 @@
                     <Border Grid.Row="1"
                             x:Name="SearchInputFrame"
                             Classes="InputFrame"
-                            Margin="16,0,16,12"
+                            Margin="16,-17,16,12"
                             Padding="14,4"
                             Background="{DynamicResource SidebarCardBrush}"
                             CornerRadius="22">
@@ -541,18 +589,28 @@
                             <DataTemplate x:DataType="models:ChatConversation">
                                 <Border Classes="ChatCard" Padding="12" CornerRadius="24">
                                     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
-                                        <Border Classes="Avatar"
-                                                Grid.RowSpan="2"
-                                                Width="44" Height="44"
-                                                CornerRadius="22"
-                                                Background="{DynamicResource AccentBrush}"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Initials}"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="White" />
-                                        </Border>
+                                        <Grid Grid.RowSpan="2" Width="44" Height="44" VerticalAlignment="Center">
+                                            <Border Classes="Avatar"
+                                                    Width="44" Height="44"
+                                                    CornerRadius="22"
+                                                    Background="{DynamicResource AccentBrush}">
+                                                <TextBlock Text="{Binding Initials}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="White" />
+                                            </Border>
+                                            <!-- Online/Offline status dot -->
+                                            <Border Classes="ChatStatusDot"
+                                                    Width="12" Height="12"
+                                                    CornerRadius="6"
+                                                    Background="{Binding StatusBrush}"
+                                                    BorderBrush="{DynamicResource SidebarCardBrush}"
+                                                    BorderThickness="2"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom"
+                                                    Margin="0,0,-1,-1" />
+                                        </Grid>
                                         <TextBlock Classes="ChatName"
                                                    Grid.Row="0"
                                                    Grid.Column="1"
@@ -563,7 +621,7 @@
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Classes="ChatSub"
                                                    Grid.Row="1" Grid.Column="1"
-                                                   Text="Open conversation"
+                                                   Text="{Binding Subtitle}"
                                                    Margin="0,2,0,0"
                                                    FontSize="12"
                                                    Foreground="#8F82B3"
@@ -583,56 +641,59 @@
                     BorderThickness="1"
                     CornerRadius="32"
                     ClipToBounds="True">
-                <Grid RowDefinitions="Auto,*,Auto">
+                <Grid RowDefinitions="Auto,*,Auto,Auto">
 
-                    <!-- Header: avatar, name, status pill -->
-                    <Grid Grid.Row="0" Margin="15,20,15,12" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                        <Border Grid.ColumnSpan="3"
+                    <!-- Header: avatar, name -->
+                    <Grid Grid.Row="0" Margin="15,23,15,12" ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                        <Border Grid.ColumnSpan="2"
                                 Background="{DynamicResource CardBrush}"
                                 CornerRadius="24"
                         Padding="18,20"
                                 VerticalAlignment="Center">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                                <Border Width="52" Height="52"
-                                        CornerRadius="26"
-                                        Background="{DynamicResource AccentGradientBrush}"
-                                        IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                    <TextBlock Text="{Binding SelectedConversation.Initials}"
-                                               FontSize="17"
-                                               FontWeight="SemiBold"
-                                               Foreground="White"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
-                                </Border>
-
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding SelectedConversation.DisplayName}"
-                                           VerticalAlignment="Center"
-                                           FontSize="28"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextBrush}"
-                                           TextTrimming="CharacterEllipsis"
-                                           IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-                                <Border Background="{DynamicResource AccentBrush}"
-                                        Grid.Column="2"
-                                        CornerRadius="18"
-                                        Padding="14,8"
-                                        VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Border Width="8" Height="8"
-                                                CornerRadius="4"
-                                                Background="White"
-                                                VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Status}"
-                                                   MaxWidth="260"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   FontSize="12"
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                                <Grid Width="52" Height="52"
+                                      IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <Border Width="52" Height="52"
+                                            CornerRadius="26"
+                                            Background="{DynamicResource AccentGradientBrush}">
+                                        <TextBlock Text="{Binding SelectedConversation.Initials}"
+                                                   FontSize="17"
                                                    FontWeight="SemiBold"
                                                    Foreground="White"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <!-- Online status dot on active chat avatar -->
+                                    <Border Width="14" Height="14"
+                                            CornerRadius="7"
+                                            Background="{Binding SelectedConversation.StatusBrush}"
+                                            BorderBrush="{DynamicResource CardBrush}"
+                                            BorderThickness="2"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Bottom"
+                                            Margin="0,0,-1,-1" />
+                                </Grid>
+
+                                <StackPanel Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Spacing="3"
+                                            IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                    <TextBlock Text="{Binding SelectedConversation.DisplayName}"
+                                               FontSize="19"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border Width="8" Height="8"
+                                                CornerRadius="4"
+                                                Background="{Binding SelectedConversation.StatusBrush}"
+                                                VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding SelectedConversation.StatusText}"
+                                                   FontSize="12"
+                                                   Foreground="{Binding SelectedConversation.StatusTextBrush}"
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
-                                </Border>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>
@@ -665,12 +726,14 @@
                                     <DataTemplate x:DataType="models:ChatMessage">
                                         <Border Classes="Msg"
                                                 Classes.own="{Binding IsOwnMessage}"
+                                                ContextRequested="OnMessageContextRequested"
                                                 MaxWidth="520"
                                                 Margin="0,4"
                                                 Padding="16,11"
                                                 CornerRadius="22">
                                             <Border.ContextMenu>
-                                                <ContextMenu Background="{DynamicResource CardBrush}"
+                                                <ContextMenu Opening="OnMessageContextMenuOpening"
+                                                             Background="{DynamicResource CardBrush}"
                                                              CornerRadius="16"
                                                              Padding="4">
                                                     <MenuItem Header="Edit"
@@ -703,7 +766,7 @@
                     <Border Grid.Row="2"
                             x:Name="MessageInputFrame"
                             Classes="InputFrame"
-                            Margin="25,8,25,13"
+                            Margin="18,8,18,0"
                             Padding="22,6,6,6"
                             Background="{DynamicResource CardBrush}"
                             CornerRadius="30"
@@ -737,6 +800,28 @@
                                 </Viewbox>
                             </Button>
                         </Grid>
+                    </Border>
+
+                    <!-- Status indicator under input field -->
+                    <Border Grid.Row="3"
+                            Margin="25,0,25,-6"
+                            HorizontalAlignment="Left"
+                            CornerRadius="16"
+                            Padding="14,6">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <Border Width="8" Height="8"
+                                    Margin="0,0,0,0.7"
+                                    CornerRadius="4"
+                                    Background="LightSlateGray"
+                                    VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Status}"
+                                       MaxWidth="500"
+                                       TextTrimming="CharacterEllipsis"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#80808080"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
                     </Border>
                 </Grid>
             </Border>
@@ -830,7 +915,7 @@
                         <ItemsControl ItemsSource="{Binding GroupMembers}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Margin="0,2"
+                                    <Border Margin="0,3"
                                             Padding="8,4"
                                             CornerRadius="6"
                                             Background="{DynamicResource SurfaceBrush}">
@@ -968,6 +1053,7 @@
                                   SelectedIndex="{Binding SelectedMascotHatIndex}">
                             <ComboBoxItem Content="🧙‍♀️ Witch Hat" />
                             <ComboBoxItem Content="👒 Luffy Straw Hat" />
+                            <ComboBoxItem Content="🎅 Christmas Hat" />
                             <ComboBoxItem Content="🚫 No Hat" />
                         </ComboBox>
                     </StackPanel>
@@ -979,6 +1065,64 @@
                             HorizontalAlignment="Stretch"
                             Command="{Binding CloseSettingsDialogCommand}"
                             Margin="0,8,0,0" />
+
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Profile dialog overlay -->
+        <Border Grid.Row="1"
+                ZIndex="102"
+                Background="#B0000000"
+                IsVisible="{Binding IsProfileDialogOpen}">
+
+            <Border Width="750"
+                    Height="530"
+                    Padding="24"
+                    CornerRadius="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource CardBrush}"
+                    BorderBrush="{DynamicResource BorderBrushMagic}"
+                    BorderThickness="1">
+
+                <StackPanel Spacing="18">
+
+                    <!-- Header -->
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Profile"
+                                       FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <TextBlock Text="Account information"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Classes="CaptionBtn"
+                                Command="{Binding CloseProfileDialogCommand}" />
+                    </Grid>
+
+                    <!-- Avatar preview -->
+                    <Border Width="100" Height="100"
+                            CornerRadius="40"
+                            HorizontalAlignment="Center"
+                            Margin="0,10,0,0"
+                            ClipToBounds="True">
+                        <Image Source="avares://UChat.App/Assets/default_avatar.png"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    </Border>
+
+                    <!-- Close / Done button -->
+                    <Button Classes="Primary"
+                            Content="Done"
+                            Height="40"
+                            HorizontalAlignment="Stretch"
+                            Command="{Binding CloseProfileDialogCommand}"
+                            Margin="0,250,0,0" />
 
                 </StackPanel>
             </Border>

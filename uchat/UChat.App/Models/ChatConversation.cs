@@ -1,9 +1,11 @@
 using System;
 using System.Linq;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace UChat.App.Models;
 
-public sealed class ChatConversation
+public sealed partial class ChatConversation : ObservableObject
 {
     public Guid ConversationId { get; set; }
 
@@ -35,6 +37,21 @@ public sealed class ChatConversation
     public string Subtitle => IsGroup
         ? $"Group - {MyRole ?? "Member"}"
         : "Direct message";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    [NotifyPropertyChangedFor(nameof(StatusBrush))]
+    [NotifyPropertyChangedFor(nameof(StatusTextBrush))]
+    private bool isOnline = true;
+
+    public string StatusText => IsOnline ? "Online" : "Offline";
+
+    private static readonly IBrush OnlineGreenBrush = new SolidColorBrush(Color.Parse("#22C55E"));
+    private static readonly IBrush OfflineGrayBrush = new SolidColorBrush(Color.Parse("#6B7280"));
+
+    public IBrush StatusBrush => IsOnline ? OnlineGreenBrush : OfflineGrayBrush;
+
+    public IBrush StatusTextBrush => IsOnline ? OnlineGreenBrush : OfflineGrayBrush;
 
     public override string ToString() => DisplayName;
 }
