@@ -16,6 +16,14 @@ public interface IUserRepository
         string normalizedUsername,
         CancellationToken cancellationToken = default);
 
+    Task<User?> GetByAccountIdAsync(
+        string accountId,
+        CancellationToken cancellationToken = default);
+
+    Task UpdateAsync(
+        User user,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<User>> SearchByUsernameAsync(
         string query,
         int limit = 20,

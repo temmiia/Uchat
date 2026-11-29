@@ -40,6 +40,23 @@ public sealed class EfUserRepository : IUserRepository
             cancellationToken);
     }
 
+    public Task<User?> GetByAccountIdAsync(
+        string accountId,
+        CancellationToken cancellationToken = default)
+    {
+        return _context.Users.FirstOrDefaultAsync(
+            user => user.AccountId == accountId,
+            cancellationToken);
+    }
+
+    public async Task UpdateAsync(
+        User user,
+        CancellationToken cancellationToken = default)
+    {
+        _context.Users.Update(user);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<User>> SearchByUsernameAsync(
         string query,
         int limit = 20,
