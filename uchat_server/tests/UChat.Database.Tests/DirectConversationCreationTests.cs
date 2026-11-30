@@ -64,6 +64,48 @@ public class DirectConversationCreationTests
             cancellationToken);
     }
 
+    [Fact]
+    public async Task CreateDirect_And_GetMyConversations_ReturnsTargetAvatarUrl()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        using var services = CreateServices();
+
+        var (context, connection) =
+            TestDbContextFactory.CreateInMemoryDbContext();
+
+        await using var dbConnection = connection;
+        await using var db = context;
+
+        var alice = new User("alice-id", "alice", "Alice", "hash")
+        {
+            AvatarUrl = "http://localhost:5049/api/users/avatars/alice.png"
+        };
+        var bob = new User("bob-id", "bob", "Bob", "hash")
+        {
+            AvatarUrl = "http://localhost:5049/api/users/avatars/bob.png"
+        };
+        db.Users.AddRange(alice, bob);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var controller = CreateController(db, "alice-id", services);
+        var created = await controller.CreateDirect(new("bob"), cancellationToken);
+        var response = Assert.IsType<ConversationsController.ConversationResponse>(
+            Assert.IsAssignableFrom<ObjectResult>(created).Value);
+
+        Assert.Equal("bob", response.TargetUsername);
+        Assert.Equal("http://localhost:5049/api/users/avatars/bob.png", response.AvatarUrl);
+        Assert.Equal("http://localhost:5049/api/users/avatars/bob.png", response.TargetAvatarUrl);
+
+        var listResult = await controller.GetMyConversations(cancellationToken);
+        var okResult = Assert.IsType<OkObjectResult>(listResult);
+        var conversations = Assert.IsAssignableFrom<List<ConversationsController.ConversationResponse>>(okResult.Value);
+        var chat = Assert.Single(conversations);
+        Assert.Equal("bob", chat.TargetUsername);
+        Assert.Equal("http://localhost:5049/api/users/avatars/bob.png", chat.AvatarUrl);
+        Assert.Equal("http://localhost:5049/api/users/avatars/bob.png", chat.TargetAvatarUrl);
+    }
+
     [Theory]
     [InlineData("   ", StatusCodes.Status400BadRequest)]
     [InlineData("ALICE", StatusCodes.Status400BadRequest)]

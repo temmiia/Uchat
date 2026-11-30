@@ -106,6 +106,7 @@ public sealed class ChatEventPublisher
             message.SenderAccountId,
 
             SenderDisplayName = message.Sender?.DisplayName,
+            SenderAvatarUrl = message.Sender?.AvatarUrl,
 
             message.Content,
             message.CreatedAtUtc,

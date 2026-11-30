@@ -54,6 +54,43 @@ public class MessageRepositoryTests
     }
 
     [Fact]
+    public async Task SaveMessageAsync_And_GetMessagesAsync_Includes_SenderAvatarUrl()
+    {
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_sender_avatar", "avatar_user", "Avatar User", "hash")
+        {
+            AvatarUrl = "http://localhost:5049/api/users/avatars/user.png"
+        };
+        var conversation = new Conversation(ConversationType.Direct);
+        context.Users.Add(user);
+        context.Conversations.Add(conversation);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var repo = new EfMessageRepository(context);
+        var messageService = new MessageService(repo);
+
+        var (savedMsg, _) = await messageService.SaveMessageAsync(
+            conversation.ConversationId,
+            user.AccountId,
+            "Hello with avatar",
+            clientMessageId: "c_avatar_1",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("http://localhost:5049/api/users/avatars/user.png", savedMsg.SenderAvatarUrl);
+
+        var messages = await messageService.GetMessagesAsync(
+            conversation.ConversationId,
+            limit: 10,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var msg = Assert.Single(messages);
+        Assert.Equal("http://localhost:5049/api/users/avatars/user.png", msg.SenderAvatarUrl);
+    }
+
+    [Fact]
     public async Task Duplicate_ClientMessageId_Prevents_Duplicate_And_Returns_Existing_Message()
     {
         // Verify idempotency via ClientMessageId: retried requests must return existing message without creating duplicates
