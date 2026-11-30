@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using UChat.Application.Users;
 using UChat.Domain.Entities;
 using UChat.Server.Hubs;
 
@@ -93,6 +94,17 @@ public sealed class ChatEventPublisher
                 "UserPresenceChanged",
                 username,
                 isOnline,
+                cancellationToken);
+    }
+
+    public Task PublishUserProfileUpdatedAsync(
+        UserProfileResponse profile,
+        CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All
+            .SendAsync(
+                "UserProfileUpdated",
+                profile,
                 cancellationToken);
     }
 

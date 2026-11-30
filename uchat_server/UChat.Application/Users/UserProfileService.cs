@@ -1,3 +1,4 @@
+using System.Text.Json;
 using UChat.Application.Abstractions;
 using UChat.Domain.Entities;
 
@@ -5,6 +6,7 @@ namespace UChat.Application.Users;
 
 public sealed class UserProfileService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly IUserRepository _userRepository;
 
     public UserProfileService(IUserRepository userRepository)
@@ -87,6 +89,72 @@ public sealed class UserProfileService
             user.AvatarUrl = string.IsNullOrWhiteSpace(trimmedUrl) ? null : trimmedUrl;
         }
 
+        if (request.StatusMessage is not null)
+        {
+            var trimmedStatus = request.StatusMessage.Trim();
+            if (trimmedStatus.Length > 128)
+            {
+                throw new ArgumentException("Status message cannot exceed 128 characters.");
+            }
+
+            user.StatusMessage = string.IsNullOrWhiteSpace(trimmedStatus) ? null : trimmedStatus;
+        }
+
+        if (request.Theme is not null)
+        {
+            var trimmedTheme = request.Theme.Trim();
+            if (trimmedTheme.Length > 64)
+            {
+                throw new ArgumentException("Theme name cannot exceed 64 characters.");
+            }
+
+            user.Theme = string.IsNullOrWhiteSpace(trimmedTheme) ? null : trimmedTheme;
+        }
+
+        if (request.MascotColor is not null)
+        {
+            var trimmedColor = request.MascotColor.Trim();
+            if (trimmedColor.Length > 32)
+            {
+                throw new ArgumentException("Mascot color cannot exceed 32 characters.");
+            }
+
+            user.MascotColor = string.IsNullOrWhiteSpace(trimmedColor) ? null : trimmedColor;
+        }
+
+        if (request.MascotHat is not null)
+        {
+            var trimmedHat = request.MascotHat.Trim();
+            if (trimmedHat.Length > 32)
+            {
+                throw new ArgumentException("Mascot hat cannot exceed 32 characters.");
+            }
+
+            user.MascotHat = string.IsNullOrWhiteSpace(trimmedHat) ? null : trimmedHat;
+        }
+
+        if (request.AccentColor is not null)
+        {
+            var trimmedAccent = request.AccentColor.Trim();
+            if (trimmedAccent.Length > 32)
+            {
+                throw new ArgumentException("Accent color cannot exceed 32 characters.");
+            }
+
+            user.AccentColor = string.IsNullOrWhiteSpace(trimmedAccent) ? null : trimmedAccent;
+        }
+
+        if (request.CustomPreferences is not null)
+        {
+            var json = JsonSerializer.Serialize(request.CustomPreferences, JsonOptions);
+            if (json.Length > 4096)
+            {
+                throw new ArgumentException("Custom preferences payload is too large (max 4096 characters).");
+            }
+
+            user.CustomPreferences = json;
+        }
+
         user.UpdatedAtUtc = DateTime.UtcNow;
 
         await _userRepository.UpdateAsync(user, cancellationToken);
@@ -107,6 +175,21 @@ public sealed class UserProfileService
 
     private static UserProfileResponse MapToResponse(User user)
     {
+        Dictionary<string, string?>? preferences = null;
+        if (!string.IsNullOrWhiteSpace(user.CustomPreferences))
+        {
+            try
+            {
+                preferences = JsonSerializer.Deserialize<Dictionary<string, string?>>(
+                    user.CustomPreferences,
+                    JsonOptions);
+            }
+            catch (JsonException)
+            {
+                // Silently fallback to null if corrupt
+            }
+        }
+
         return new UserProfileResponse(
             AccountId: user.AccountId,
             Username: user.UserName,
@@ -114,6 +197,12 @@ public sealed class UserProfileService
             AvatarUrl: user.AvatarUrl,
             Bio: user.Bio,
             CreatedAtUtc: user.CreatedAtUtc,
-            UpdatedAtUtc: user.UpdatedAtUtc);
+            UpdatedAtUtc: user.UpdatedAtUtc,
+            StatusMessage: user.StatusMessage,
+            Theme: user.Theme,
+            MascotColor: user.MascotColor,
+            MascotHat: user.MascotHat,
+            AccentColor: user.AccentColor,
+            CustomPreferences: preferences);
     }
 }

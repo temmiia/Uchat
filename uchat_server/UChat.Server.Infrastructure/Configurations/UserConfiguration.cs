@@ -52,6 +52,30 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Bio)
             .HasMaxLength(256);
 
+        // User custom status message
+        builder.Property(u => u.StatusMessage)
+            .HasMaxLength(128);
+
+        // UI theme preference (e.g. Dark Magic, Midnight Blue)
+        builder.Property(u => u.Theme)
+            .HasMaxLength(64);
+
+        // Mascot color preference (e.g. Pink, Purple, Green, Blue)
+        builder.Property(u => u.MascotColor)
+            .HasMaxLength(32);
+
+        // Mascot hat preference (e.g. Witch, Luffy, Christmas, None)
+        builder.Property(u => u.MascotHat)
+            .HasMaxLength(32);
+
+        // Profile accent / banner color (e.g. #7C3AED)
+        builder.Property(u => u.AccentColor)
+            .HasMaxLength(32);
+
+        // Extensible custom preferences JSON
+        builder.Property(u => u.CustomPreferences)
+            .HasMaxLength(4096);
+
         // Account creation timestamp
         builder.Property(u => u.CreatedAtUtc)
             .IsRequired();

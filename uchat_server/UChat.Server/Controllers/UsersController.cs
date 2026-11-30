@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UChat.Application.Users;
+using UChat.Server.Services;
 
 namespace UChat.Server.Controllers;
 
@@ -18,15 +19,18 @@ public sealed class UsersController : ControllerBase
 
     private readonly SearchUsersService _searchUsersService;
     private readonly UserProfileService _userProfileService;
+    private readonly ChatEventPublisher _chatEventPublisher;
     private readonly ILogger<UsersController> _logger;
 
     public UsersController(
         SearchUsersService searchUsersService,
         UserProfileService userProfileService,
+        ChatEventPublisher chatEventPublisher,
         ILogger<UsersController> logger)
     {
         _searchUsersService = searchUsersService;
         _userProfileService = userProfileService;
+        _chatEventPublisher = chatEventPublisher;
         _logger = logger;
     }
 
@@ -105,6 +109,7 @@ public sealed class UsersController : ControllerBase
         {
             var updated = await _userProfileService.UpdateProfileAsync(accountId, request, cancellationToken);
             _logger.LogInformation("Profile updated for AccountId {AccountId}", accountId);
+            await _chatEventPublisher.PublishUserProfileUpdatedAsync(updated, cancellationToken);
             return Ok(updated);
         }
         catch (ArgumentException ex)
@@ -162,6 +167,7 @@ public sealed class UsersController : ControllerBase
 
         var avatarUrl = $"/api/users/avatars/{safeFileName}";
         var updatedProfile = await _userProfileService.UpdateAvatarUrlAsync(accountId, avatarUrl, cancellationToken);
+        await _chatEventPublisher.PublishUserProfileUpdatedAsync(updatedProfile, cancellationToken);
 
         _logger.LogInformation("New avatar uploaded for AccountId {AccountId}: {AvatarUrl}", accountId, avatarUrl);
         return Ok(updatedProfile);
@@ -187,6 +193,7 @@ public sealed class UsersController : ControllerBase
         try
         {
             var profile = await _userProfileService.UpdateAvatarUrlAsync(accountId, jsonRequest.AvatarUrl, cancellationToken);
+            await _chatEventPublisher.PublishUserProfileUpdatedAsync(profile, cancellationToken);
             return Ok(profile);
         }
         catch (ArgumentException ex)

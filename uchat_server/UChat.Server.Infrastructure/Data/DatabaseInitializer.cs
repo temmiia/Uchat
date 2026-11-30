@@ -18,6 +18,70 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL;", cancellationToken);
             await context.Database.ExecuteSqlRawAsync("PRAGMA synchronous = NORMAL;", cancellationToken);
             await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;", cancellationToken);
+
+            await EnsureColumnsExistAsync(context, cancellationToken);
+        }
+    }
+
+    private static async Task EnsureColumnsExistAsync(AppDbContext context, CancellationToken cancellationToken)
+    {
+        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var connection = context.Database.GetDbConnection();
+        var wasOpen = connection.State == System.Data.ConnectionState.Open;
+        if (!wasOpen)
+        {
+            await connection.OpenAsync(cancellationToken);
+        }
+
+        try
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = "PRAGMA table_info(Users);";
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var colName = reader.GetString(1);
+                existingColumns.Add(colName);
+            }
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                await connection.CloseAsync();
+            }
+        }
+
+        var columnsToAdd = new[]
+        {
+            "StatusMessage",
+            "Theme",
+            "MascotColor",
+            "MascotHat",
+            "AccentColor",
+            "CustomPreferences"
+        };
+
+        foreach (var colName in columnsToAdd)
+        {
+            if (!existingColumns.Contains(colName))
+            {
+                var sql = colName switch
+                {
+                    "StatusMessage" => "ALTER TABLE Users ADD COLUMN StatusMessage TEXT;",
+                    "Theme" => "ALTER TABLE Users ADD COLUMN Theme TEXT;",
+                    "MascotColor" => "ALTER TABLE Users ADD COLUMN MascotColor TEXT;",
+                    "MascotHat" => "ALTER TABLE Users ADD COLUMN MascotHat TEXT;",
+                    "AccentColor" => "ALTER TABLE Users ADD COLUMN AccentColor TEXT;",
+                    "CustomPreferences" => "ALTER TABLE Users ADD COLUMN CustomPreferences TEXT;",
+                    _ => null
+                };
+
+                if (sql is not null)
+                {
+                    await context.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+                }
+            }
         }
     }
 }

@@ -193,4 +193,151 @@ public class UserProfileTests
         Assert.NotNull(inDb);
         Assert.Equal("/api/users/avatars/avatar_1.png", inDb.AvatarUrl);
     }
+
+    [Fact]
+    public async Task UpdateProfile_UpdatesCustomizationFields_PersistsAndReturnsAllValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_custom_1", "custom_user", "Custom User", "hash");
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        var repo = new EfUserRepository(context);
+        var service = new UserProfileService(repo);
+
+        var prefs = new Dictionary<string, string?>
+        {
+            ["sound_volume"] = "80",
+            ["notifications_enabled"] = "true"
+        };
+
+        var request = new UpdateProfileRequest(
+            DisplayName: "Cool Customizer",
+            Bio: "Customizer bio",
+            StatusMessage: "Coding non-stop",
+            Theme: "Dark Magic",
+            MascotColor: "Purple",
+            MascotHat: "Luffy",
+            AccentColor: "#7C3AED",
+            CustomPreferences: prefs);
+
+        var result = await service.UpdateProfileAsync("acc_custom_1", request, ct);
+
+        Assert.Equal("Cool Customizer", result.DisplayName);
+        Assert.Equal("Customizer bio", result.Bio);
+        Assert.Equal("Coding non-stop", result.StatusMessage);
+        Assert.Equal("Dark Magic", result.Theme);
+        Assert.Equal("Purple", result.MascotColor);
+        Assert.Equal("Luffy", result.MascotHat);
+        Assert.Equal("#7C3AED", result.AccentColor);
+        Assert.NotNull(result.CustomPreferences);
+        Assert.Equal("80", result.CustomPreferences["sound_volume"]);
+        Assert.Equal("true", result.CustomPreferences["notifications_enabled"]);
+
+        // Verify retrieval via GetProfileByAccountIdAsync
+        var fetched = await service.GetProfileByAccountIdAsync("acc_custom_1", ct);
+        Assert.NotNull(fetched);
+        Assert.Equal("Coding non-stop", fetched.StatusMessage);
+        Assert.Equal("Dark Magic", fetched.Theme);
+        Assert.Equal("Purple", fetched.MascotColor);
+        Assert.Equal("Luffy", fetched.MascotHat);
+        Assert.Equal("#7C3AED", fetched.AccentColor);
+        Assert.NotNull(fetched.CustomPreferences);
+        Assert.Equal("80", fetched.CustomPreferences["sound_volume"]);
+
+        // Verify database persistence
+        var inDb = await repo.GetByAccountIdAsync("acc_custom_1", ct);
+        Assert.NotNull(inDb);
+        Assert.Equal("Coding non-stop", inDb.StatusMessage);
+        Assert.Equal("Dark Magic", inDb.Theme);
+        Assert.Equal("Purple", inDb.MascotColor);
+        Assert.Equal("Luffy", inDb.MascotHat);
+        Assert.Equal("#7C3AED", inDb.AccentColor);
+        Assert.NotNull(inDb.CustomPreferences);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_PartialCustomizationUpdate_PreservesExistingValues()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_custom_2", "custom_user2", "Original", "hash")
+        {
+            Theme = "Dark Magic",
+            MascotColor = "Green",
+            MascotHat = "Christmas"
+        };
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        var repo = new EfUserRepository(context);
+        var service = new UserProfileService(repo);
+
+        // Update ONLY MascotHat
+        var request = new UpdateProfileRequest(MascotHat: "Witch");
+        var result = await service.UpdateProfileAsync("acc_custom_2", request, ct);
+
+        Assert.Equal("Dark Magic", result.Theme);
+        Assert.Equal("Green", result.MascotColor);
+        Assert.Equal("Witch", result.MascotHat);
+
+        var inDb = await repo.GetByAccountIdAsync("acc_custom_2", ct);
+        Assert.NotNull(inDb);
+        Assert.Equal("Dark Magic", inDb.Theme);
+        Assert.Equal("Green", inDb.MascotColor);
+        Assert.Equal("Witch", inDb.MascotHat);
+    }
+
+    [Fact]
+    public async Task UpdateProfile_StatusMessageTooLong_ThrowsArgumentException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_custom_3", "custom_user3", "Name", "hash");
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        var repo = new EfUserRepository(context);
+        var service = new UserProfileService(repo);
+
+        var tooLongStatus = new string('s', 129);
+
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+        {
+            await service.UpdateProfileAsync("acc_custom_3", new UpdateProfileRequest(StatusMessage: tooLongStatus), ct);
+        });
+    }
+
+    [Fact]
+    public async Task UpdateProfile_MascotColorTooLong_ThrowsArgumentException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_custom_4", "custom_user4", "Name", "hash");
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        var repo = new EfUserRepository(context);
+        var service = new UserProfileService(repo);
+
+        var tooLongColor = new string('c', 33);
+
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+        {
+            await service.UpdateProfileAsync("acc_custom_4", new UpdateProfileRequest(MascotColor: tooLongColor), ct);
+        });
+    }
 }

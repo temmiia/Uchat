@@ -7,4 +7,10 @@ public sealed record UserProfileResponse(
     string? AvatarUrl,
     string? Bio,
     DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc = null);
+    DateTime? UpdatedAtUtc = null,
+    string? StatusMessage = null,
+    string? Theme = null,
+    string? MascotColor = null,
+    string? MascotHat = null,
+    string? AccentColor = null,
+    Dictionary<string, string?>? CustomPreferences = null);
