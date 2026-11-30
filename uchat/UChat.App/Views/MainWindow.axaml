@@ -593,12 +593,22 @@
                                             <Border Classes="Avatar"
                                                     Width="44" Height="44"
                                                     CornerRadius="22"
+                                                    ClipToBounds="True"
                                                     Background="{DynamicResource AccentBrush}">
-                                                <TextBlock Text="{Binding Initials}"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="White" />
+                                                <Panel>
+                                                    <!-- Если аватарки нет — показываем инициалы -->
+                                                    <TextBlock Text="{Binding Initials}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="White"
+                                                               IsVisible="{Binding AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                    <!-- Если аватарка загружена — показываем изображение -->
+                                                    <Image Source="{Binding AvatarBitmap}"
+                                                           Stretch="UniformToFill"
+                                                           RenderOptions.BitmapInterpolationMode="HighQuality"
+                                                           IsVisible="{Binding AvatarBitmap, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                </Panel>
                                             </Border>
                                             <!-- Online/Offline status dot -->
                                             <Border Classes="ChatStatusDot"
@@ -655,13 +665,21 @@
                                       IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
                                     <Border Width="52" Height="52"
                                             CornerRadius="26"
+                                            ClipToBounds="True"
                                             Background="{DynamicResource AccentGradientBrush}">
-                                        <TextBlock Text="{Binding SelectedConversation.Initials}"
-                                                   FontSize="17"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="White"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" />
+                                        <Panel>
+                                            <TextBlock Text="{Binding SelectedConversation.Initials}"
+                                                       FontSize="17"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="White"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
+                                            <Image Source="{Binding SelectedConversation.AvatarBitmap}"
+                                                   Stretch="UniformToFill"
+                                                   RenderOptions.BitmapInterpolationMode="HighQuality"
+                                                   IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        </Panel>
                                     </Border>
                                     <!-- Online status dot on active chat avatar -->
                                     <Border Width="14" Height="14"

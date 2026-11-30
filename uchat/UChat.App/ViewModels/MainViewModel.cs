@@ -176,14 +176,44 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             var conversations = await _conversationsApi.GetConversationsAsync();
             foreach (var conversation in conversations)
             {
-                if (!Conversations.Any(c => c.ConversationId == conversation.ConversationId))
+                var existing = Conversations.FirstOrDefault(c => c.ConversationId == conversation.ConversationId);
+                if (existing is null)
+                {
                     Conversations.Add(conversation);
+                    _ = LoadChatAvatarAsync(conversation);
+                }
+                else
+                {
+                    existing.AvatarUrl = conversation.AvatarUrl;
+                    existing.TargetAvatarUrl = conversation.TargetAvatarUrl;
+                    _ = LoadChatAvatarAsync(existing);
+                }
             }
 
             ApplyConversationFilter();
         }
         catch (Exception ex) { Status = $"Load error: {ex.Message}"; }
         finally { _refreshLock.Release(); }
+    }
+
+    private async Task LoadChatAvatarAsync(ChatConversation chat)
+    {
+        var url = chat.AvatarUrl ?? chat.TargetAvatarUrl;
+        if (string.IsNullOrWhiteSpace(url) || chat.AvatarBitmap != null)
+            return;
+        try
+        {
+            var bytes = await _usersApi.DownloadAvatarBytesAsync(url);
+            if (bytes != null && bytes.Length > 0)
+            {
+                using var ms = new MemoryStream(bytes);
+                chat.AvatarBitmap = new Bitmap(ms);
+            }
+        }
+        catch
+        {
+            // Если ошибка — останется кружок с инициалами
+        }
     }
 
     private void OnConversationCreated()

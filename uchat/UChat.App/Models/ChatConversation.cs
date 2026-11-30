@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace UChat.App.Models;
@@ -14,6 +15,13 @@ public sealed partial class ChatConversation : ObservableObject
     public string DisplayName { get; set; } = "";
 
     public string? TargetUsername { get; set; }
+
+    public string? AvatarUrl { get; set; }
+
+    public string? TargetAvatarUrl { get; set; }
+
+    [ObservableProperty]
+    private Bitmap? avatarBitmap;
 
     // Avatar initials in chat list (up to two letters)
     public string Initials
