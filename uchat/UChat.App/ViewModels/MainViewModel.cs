@@ -1,7 +1,10 @@
 using System;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +20,33 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly ConversationsApiClient _conversationsApi = new();
     private readonly MessagesApiClient _messagesApi = new();
     private readonly ChatSignalRClient _signalR = new();
+    private readonly UsersApiClient _usersApi = new();
+
+    public Func<Task<StreamWithFileName?>>? PickAvatarFileFunc { get; set; }
+
+    private static Bitmap GetDefaultAvatar() =>
+        new(AssetLoader.Open(new Uri("avares://UChat.App/Assets/default_avatar.png")));
+
+    [ObservableProperty]
+    private Bitmap? userAvatar = GetDefaultAvatar();
+
+    [ObservableProperty]
+    private string currentUsername = "";
+
+    [ObservableProperty]
+    private string currentUserDisplayName = "";
+
+    [ObservableProperty]
+    private string? currentUserAvatarUrl;
+
+    [ObservableProperty]
+    private bool isUploadingAvatar;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvatarUploadStatus))]
+    private string? avatarUploadStatus;
+
+    public bool HasAvatarUploadStatus => !string.IsNullOrWhiteSpace(AvatarUploadStatus);
 
     private int _conversationVersion;
     private readonly System.Threading.SemaphoreSlim _refreshLock = new(1);
@@ -111,6 +141,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.MessageDeleted += OnMessageDeleted;
         _signalR.ConversationCreated += OnConversationCreated;
         _signalR.Reconnected += OnReconnected;
+        _signalR.UserPresenceChanged += OnUserPresenceChanged;
     }
 
     public async Task InitializeAsync()
@@ -121,6 +152,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = "Connected";
 
             await RefreshConversationsAsync();
+
+            var onlineList = await _signalR.GetOnlineUsersAsync();
+            foreach (var chat in Conversations)
+            {
+                chat.IsOnline = onlineList.Contains(chat.TargetUsername, StringComparer.OrdinalIgnoreCase);
+            }
+
+            _ = LoadUserProfileAsync();
         }
         catch (Exception ex)
         {
@@ -273,12 +312,88 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void OpenProfileDialog()
     {
         IsProfileDialogOpen = true;
+        AvatarUploadStatus = null;
+        if (string.IsNullOrEmpty(CurrentUsername))
+        {
+            _ = LoadUserProfileAsync();
+        }
     }
 
     [RelayCommand]
     private void CloseProfileDialog()
     {
         IsProfileDialogOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task ChangeAvatarAsync()
+    {
+        if (PickAvatarFileFunc == null || IsUploadingAvatar)
+            return;
+
+        try
+        {
+            var file = await PickAvatarFileFunc();
+            if (file == null)
+                return;
+
+            IsUploadingAvatar = true;
+            AvatarUploadStatus = "Uploading avatar...";
+
+            using (file.Stream)
+            {
+                var profile = await _usersApi.UploadAvatarAsync(file.Stream, file.FileName);
+                CurrentUserAvatarUrl = profile.AvatarUrl;
+
+                if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
+                {
+                    var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        UserAvatar = new Bitmap(ms);
+                    }
+                }
+            }
+
+            AvatarUploadStatus = "Avatar updated successfully!";
+        }
+        catch (Exception ex)
+        {
+            AvatarUploadStatus = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsUploadingAvatar = false;
+        }
+    }
+
+    public async Task LoadUserProfileAsync()
+    {
+        try
+        {
+            var profile = await _usersApi.GetMyProfileAsync();
+            if (profile != null)
+            {
+                CurrentUsername = profile.Username;
+                CurrentUserDisplayName = profile.DisplayName;
+                CurrentUserAvatarUrl = profile.AvatarUrl;
+
+                if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
+                {
+                    var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        UserAvatar = new Bitmap(ms);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Profile] Failed to load user profile: {ex.Message}");
+        }
     }
 
     partial void OnSelectedMascotColorIndexChanged(int value)
@@ -738,6 +853,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    private void OnUserPresenceChanged(string username, bool isOnline) => Dispatcher.UIThread.Post(() =>
+    {
+        var chat = Conversations.FirstOrDefault(c =>
+            string.Equals(c.TargetUsername, username, StringComparison.OrdinalIgnoreCase));
+        if (chat != null)
+        {
+            chat.IsOnline = isOnline;
+        }
+    });
+
     public async ValueTask DisposeAsync()
     {
         _signalR.MessageReceived -= OnMessageReceived;
@@ -745,7 +870,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.MessageDeleted -= OnMessageDeleted;
         _signalR.ConversationCreated -= OnConversationCreated;
         _signalR.Reconnected -= OnReconnected;
+        _signalR.UserPresenceChanged -= OnUserPresenceChanged;
 
         await _signalR.DisposeAsync();
     }
 }
+
+public sealed record StreamWithFileName(Stream Stream, string FileName);

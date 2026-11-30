@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using UChat.App.ViewModels;
 
@@ -17,6 +18,29 @@ public partial class MainWindow : Window
 
         var viewModel = new MainViewModel();
         DataContext = viewModel;
+
+        viewModel.PickAvatarFileFunc = async () =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Select Avatar Image",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Images (*.png, *.jpg, *.jpeg, *.gif, *.webp)")
+                    {
+                        Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp" }
+                    }
+                }
+            });
+
+            if (files.Count == 0)
+                return null;
+
+            var file = files[0];
+            var stream = await file.OpenReadAsync();
+            return new StreamWithFileName(stream, file.Name);
+        };
 
         Opened += async (_, _) =>
         {

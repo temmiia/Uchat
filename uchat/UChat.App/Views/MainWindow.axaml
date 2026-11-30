@@ -353,7 +353,7 @@
                         <Border Width="64" Height="56"
                                 CornerRadius="25"
                                 ClipToBounds="True">
-                            <Image Source="avares://UChat.App/Assets/default_avatar.png"
+                            <Image Source="{Binding UserAvatar}"
                                    Stretch="UniformToFill"
                                    RenderOptions.BitmapInterpolationMode="HighQuality" />
                         </Border>
@@ -1076,8 +1076,7 @@
                 Background="#B0000000"
                 IsVisible="{Binding IsProfileDialogOpen}">
 
-            <Border Width="750"
-                    Height="530"
+            <Border Width="480"
                     Padding="24"
                     CornerRadius="24"
                     HorizontalAlignment="Center"
@@ -1086,7 +1085,7 @@
                     BorderBrush="{DynamicResource BorderBrushMagic}"
                     BorderThickness="1">
 
-                <StackPanel Spacing="18">
+                <StackPanel Spacing="16">
 
                     <!-- Header -->
                     <Grid ColumnDefinitions="*,Auto">
@@ -1095,7 +1094,7 @@
                                        FontSize="22"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="Account information"
+                            <TextBlock Text="Account information &amp; Avatar"
                                        FontSize="12"
                                        Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
@@ -1105,16 +1104,67 @@
                                 Command="{Binding CloseProfileDialogCommand}" />
                     </Grid>
 
-                    <!-- Avatar preview -->
-                    <Border Width="100" Height="100"
-                            CornerRadius="40"
-                            HorizontalAlignment="Center"
-                            Margin="0,10,0,0"
-                            ClipToBounds="True">
-                        <Image Source="avares://UChat.App/Assets/default_avatar.png"
-                               Stretch="UniformToFill"
-                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <!-- Avatar preview & Upload -->
+                    <StackPanel HorizontalAlignment="Center" Spacing="10" Margin="0,6,0,0">
+                        <Border Width="110" Height="110"
+                                CornerRadius="55"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="2"
+                                ClipToBounds="True"
+                                HorizontalAlignment="Center">
+                            <Image Source="{Binding UserAvatar}"
+                                   Stretch="UniformToFill"
+                                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        </Border>
+
+                        <Button Classes="Primary"
+                                Content="Change Avatar"
+                                Height="36"
+                                Padding="16,0"
+                                HorizontalAlignment="Center"
+                                Command="{Binding ChangeAvatarCommand}" />
+
+                        <TextBlock Text="{Binding AvatarUploadStatus}"
+                                   HorizontalAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   IsVisible="{Binding HasAvatarUploadStatus}" />
+                    </StackPanel>
+
+                    <!-- User details card -->
+                    <Border Background="{DynamicResource CanvasBrush}"
+                            CornerRadius="16"
+                            Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Display Name"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding CurrentUserDisplayName}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextBrush}" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Opacity="0.3" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Username"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding CurrentUsername, StringFormat='@{0}'}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextBrush}" />
+                            </Grid>
+                        </StackPanel>
                     </Border>
+
+                    <TextBlock Text="Supported formats: PNG, JPG, JPEG, GIF, WEBP (up to 5 MB)"
+                               FontSize="11"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center" />
 
                     <!-- Close / Done button -->
                     <Button Classes="Primary"
@@ -1122,7 +1172,7 @@
                             Height="40"
                             HorizontalAlignment="Stretch"
                             Command="{Binding CloseProfileDialogCommand}"
-                            Margin="0,250,0,0" />
+                            Margin="0,6,0,0" />
 
                 </StackPanel>
             </Border>

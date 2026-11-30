@@ -118,30 +118,16 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpPost("avatar")]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(5 * 1024 * 1024)] // 5 MB max
     public async Task<ActionResult<UserProfileResponse>> UploadAvatar(
         IFormFile? file,
-        [FromBody] UpdateProfileRequest? jsonRequest,
         CancellationToken cancellationToken = default)
     {
         var accountId = CurrentAccountId;
         if (string.IsNullOrWhiteSpace(accountId))
         {
             return Unauthorized();
-        }
-
-        // Support direct AvatarUrl update via JSON if no multipart file was sent
-        if (file is null && jsonRequest?.AvatarUrl is not null)
-        {
-            try
-            {
-                var profile = await _userProfileService.UpdateAvatarUrlAsync(accountId, jsonRequest.AvatarUrl, cancellationToken);
-                return Ok(profile);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
         }
 
         if (file is null || file.Length == 0)
@@ -179,6 +165,34 @@ public sealed class UsersController : ControllerBase
 
         _logger.LogInformation("New avatar uploaded for AccountId {AccountId}: {AvatarUrl}", accountId, avatarUrl);
         return Ok(updatedProfile);
+    }
+
+    [HttpPost("avatar")]
+    [Consumes("application/json")]
+    public async Task<ActionResult<UserProfileResponse>> UpdateAvatarJson(
+        [FromBody] UpdateProfileRequest jsonRequest,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Unauthorized();
+        }
+
+        if (jsonRequest?.AvatarUrl is null)
+        {
+            return BadRequest(new { error = "No avatar URL was provided." });
+        }
+
+        try
+        {
+            var profile = await _userProfileService.UpdateAvatarUrlAsync(accountId, jsonRequest.AvatarUrl, cancellationToken);
+            return Ok(profile);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     [AllowAnonymous]
