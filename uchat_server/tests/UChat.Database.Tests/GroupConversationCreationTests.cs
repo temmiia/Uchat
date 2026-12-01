@@ -444,4 +444,50 @@ public class GroupConversationCreationTests
 
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    [Fact]
+    public async Task CreateGroup_WithOnlyCreatorInMembersList_IsRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        using var services = CreateServices();
+        await AddUsersAsync(db, ct);
+
+        var controller = CreateController(db, "acc_alice", services);
+
+        var result = await controller.CreateGroup(
+            new ConversationsController.CreateGroupRequest("Solo group", new[] { "alice", "  ALICE  " }),
+            ct);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.False(await db.Conversations.AnyAsync(ct));
+    }
+
+    [Fact]
+    public async Task CreateGroup_NullTitleOrNullMembers_IsRejected()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        using var services = CreateServices();
+        await AddUsersAsync(db, ct);
+
+        var controller = CreateController(db, "acc_alice", services);
+
+        var nullTitleResult = await controller.CreateGroup(
+            new ConversationsController.CreateGroupRequest(null!, new[] { "bob" }),
+            ct);
+        var nullMembersResult = await controller.CreateGroup(
+            new ConversationsController.CreateGroupRequest("Valid Title", null!),
+            ct);
+
+        Assert.IsType<BadRequestObjectResult>(nullTitleResult);
+        Assert.IsType<BadRequestObjectResult>(nullMembersResult);
+        Assert.False(await db.Conversations.AnyAsync(ct));
+    }
 }

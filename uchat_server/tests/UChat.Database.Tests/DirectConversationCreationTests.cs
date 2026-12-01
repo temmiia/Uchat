@@ -316,4 +316,28 @@ public class DirectConversationCreationTests
             return ValueTask.FromResult(result);
         }
     }
+
+    [Fact]
+    public async Task CreateDirect_Handles_AtPrefix_And_SameInitiatorRepeat_Idempotently()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var services = CreateServices();
+
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        await AddUsersAsync(db, ct);
+
+        var aliceController = CreateController(db, "alice-id", services);
+
+        var first = await aliceController.CreateDirect(new("  @BOB  "), ct);
+        var firstId = GetConversationId(first, StatusCodes.Status201Created);
+
+        var second = await aliceController.CreateDirect(new("bob"), ct);
+        var secondId = GetConversationId(second, StatusCodes.Status200OK);
+
+        Assert.Equal(firstId, secondId);
+        await AssertSingleDirectChatAsync(db, firstId, ct);
+    }
 }

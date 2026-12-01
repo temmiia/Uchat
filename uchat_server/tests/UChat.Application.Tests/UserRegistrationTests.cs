@@ -322,4 +322,113 @@ public class UserRegistrationTests
     }
 
     #endregion
+
+    #region Edge Cases & Security
+
+    [Fact]
+    public async Task RegisterAsync_PreservesLeadingAndTrailingSpacesInPassword_WithoutTrimming()
+    {
+        // The password (unlike Username and DisplayName) must not be trimmed using Trim()
+        var ct = TestContext.Current.CancellationToken;
+        var (service, context, connection, passwordHasher) = CreateSut();
+        await using var _ = connection;
+        await using var __ = context;
+
+        const string passwordWithSpaces = "  StrongPassword123!  ";
+        var request = new RegisterRequest("space_pwd_user", "Space User", passwordWithSpaces);
+
+        var createdUser = await service.RegisterAsync(request, ct);
+
+        var savedUser = await context.Users
+            .AsNoTracking()
+            .SingleAsync(u => u.AccountId == createdUser.AccountId, ct);
+
+        Assert.Equal(
+            PasswordVerificationResult.Success,
+            passwordHasher.VerifyHashedPassword(savedUser, savedUser.PasswordHash, passwordWithSpaces));
+
+        Assert.Equal(
+            PasswordVerificationResult.Failed,
+            passwordHasher.VerifyHashedPassword(savedUser, savedUser.PasswordHash, passwordWithSpaces.Trim()));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_AllowsDuplicateDisplayName_ForDistinctUsernames()
+    {
+        // Only the UserName must be unique; an identical DisplayName is allowed.
+        var ct = TestContext.Current.CancellationToken;
+        var (service, context, connection, _) = CreateSut();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user1 = await service.RegisterAsync(new RegisterRequest("alex_one", "Alexandr", "Password123!"), ct);
+        var user2 = await service.RegisterAsync(new RegisterRequest("alex_two", "Alexandr", "Password456!"), ct);
+
+        Assert.NotEqual(user1.AccountId, user2.AccountId);
+        Assert.Equal("Alexandr", user1.DisplayName);
+        Assert.Equal("Alexandr", user2.DisplayName);
+        Assert.Equal(2, await context.Users.CountAsync(ct));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_SafelyPersistsSqlInjectionAndUnicodePayloads()
+    {
+        // Verification of EF Core Query Parameterization and Unicode Support
+        var ct = TestContext.Current.CancellationToken;
+        var (service, context, connection, _) = CreateSut();
+        await using var _ = connection;
+        await using var __ = context;
+
+        const string sqlLikeUsername = "usr'; DROP TABLE Users;--"; // 27 characters (within the 3–32 range)
+        const string unicodeDisplayName = "Kolya 🚀 Dev";
+
+        var created = await service.RegisterAsync(
+            new RegisterRequest(sqlLikeUsername, unicodeDisplayName, "Password123!"),
+            ct);
+
+        var saved = await context.Users
+            .AsNoTracking()
+            .SingleAsync(u => u.AccountId == created.AccountId, ct);
+
+        Assert.Equal(sqlLikeUsername, saved.UserName);
+        Assert.Equal(unicodeDisplayName, saved.DisplayName);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_LongPasswordAndDisplayName_Succeeds()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (service, context, connection, passwordHasher) = CreateSut();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var longPassword = new string('P', 200) + "1!";
+        var longDisplayName = new string('A', 100);
+
+        var created = await service.RegisterAsync(
+            new RegisterRequest("long_fields_usr", longDisplayName, longPassword),
+            ct);
+
+        var saved = await context.Users
+            .AsNoTracking()
+            .SingleAsync(u => u.AccountId == created.AccountId, ct);
+
+        Assert.Equal(longDisplayName, saved.DisplayName);
+        Assert.Equal(
+            PasswordVerificationResult.Success,
+            passwordHasher.VerifyHashedPassword(saved, saved.PasswordHash, longPassword));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_NullRequest_ThrowsArgumentNullException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (service, context, connection, _) = CreateSut();
+        await using var _ = connection;
+        await using var __ = context;
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.RegisterAsync(null!, ct));
+    }
+
+    #endregion
 }
