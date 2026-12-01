@@ -15,15 +15,18 @@ public sealed class ChatHub : Hub
     private readonly AppDbContext _dbContext;
     private readonly MessageService _messageService;
     private readonly ChatEventPublisher _eventPublisher;
+    private readonly ILogger<ChatHub> _logger;
 
     public ChatHub(
         AppDbContext dbContext,
         MessageService messageService,
-        ChatEventPublisher eventPublisher)
+        ChatEventPublisher eventPublisher,
+        ILogger<ChatHub> logger)
     {
         _dbContext = dbContext;
         _messageService = messageService;
         _eventPublisher = eventPublisher;
+        _logger = logger;
     }
 
     private string? AccountId =>
@@ -32,12 +35,31 @@ public sealed class ChatHub : Hub
         ?? Context.User?.FindFirstValue(
             ClaimTypes.NameIdentifier);
 
+    private void EnsureNotExpired()
+    {
+        var expClaim = Context.User?.FindFirst(JwtRegisteredClaimNames.Exp)?.Value
+            ?? Context.User?.FindFirst("exp")?.Value;
+
+        if (!string.IsNullOrWhiteSpace(expClaim) && long.TryParse(expClaim, out var expSeconds))
+        {
+            var expTime = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
+            if (expTime <= DateTimeOffset.UtcNow)
+            {
+                _logger.LogWarning("Security event: Expired token attempt by Account {AccountId} on Connection {ConnectionId}", AccountId, Context.ConnectionId);
+                Context.Abort();
+                throw new HubException("Token has expired. Please re-authenticate.");
+            }
+        }
+    }
+
     public override async Task OnConnectedAsync()
     {
+        EnsureNotExpired();
         var accountId = AccountId;
 
         if (string.IsNullOrWhiteSpace(accountId))
         {
+            _logger.LogWarning("Unauthenticated SignalR connection attempt aborted: {ConnectionId}", Context.ConnectionId);
             Context.Abort();
             return;
         }
@@ -47,7 +69,24 @@ public sealed class ChatHub : Hub
             GetAccountGroup(accountId),
             Context.ConnectionAborted);
 
+        _logger.LogInformation("SignalR client {ConnectionId} connected for account {AccountId}", Context.ConnectionId, accountId);
+
         await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        var accountId = AccountId;
+        if (exception is not null)
+        {
+            _logger.LogWarning(exception, "SignalR client {ConnectionId} disconnected with error for account {AccountId}", Context.ConnectionId, accountId);
+        }
+        else
+        {
+            _logger.LogInformation("SignalR client {ConnectionId} disconnected for account {AccountId}", Context.ConnectionId, accountId);
+        }
+
+        await base.OnDisconnectedAsync(exception);
     }
 
     public static string GetAccountGroup(string accountId)
@@ -64,6 +103,7 @@ public sealed class ChatHub : Hub
     public async Task JoinConversation(
         Guid conversationId)
     {
+        EnsureNotExpired();
         var accountId = AccountId;
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -80,13 +120,18 @@ public sealed class ChatHub : Hub
                 Context.ConnectionAborted);
 
         if (!isMember)
+        {
+            _logger.LogWarning("Security event: SignalR JoinConversation denied for Account {AccountId} to {ConversationId}", accountId, conversationId);
             throw new HubException(
                 "Access denied to this conversation.");
+        }
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
             GetConversationGroup(conversationId),
             Context.ConnectionAborted);
+
+        _logger.LogInformation("Account {AccountId} joined conversation {ConversationId}", accountId, conversationId);
     }
 
     public async Task LeaveConversation(
@@ -95,6 +140,8 @@ public sealed class ChatHub : Hub
         await Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
             GetConversationGroup(conversationId));
+
+        _logger.LogInformation("Account {AccountId} left conversation {ConversationId}", AccountId, conversationId);
     }
 
     public async Task SendMessage(
@@ -103,6 +150,7 @@ public sealed class ChatHub : Hub
         string? clientMessageId = null,
         DateTime? createdAtUtc = null)
     {
+        EnsureNotExpired();
         var accountId = AccountId;
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -129,8 +177,11 @@ public sealed class ChatHub : Hub
             .ToListAsync(Context.ConnectionAborted);
 
         if (!memberIds.Contains(accountId))
+        {
+            _logger.LogWarning("Security event: SignalR SendMessage denied for Account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             throw new HubException(
                 "Access denied to this conversation.");
+        }
 
         var (response, isDuplicate) =
             await _messageService.SaveMessageAsync(
@@ -169,6 +220,7 @@ public sealed class ChatHub : Hub
         Guid messageId,
         string newContent)
     {
+        EnsureNotExpired();
         var accountId = Context.User?.FindFirst(
             JwtRegisteredClaimNames.Sub)?.Value;
 
@@ -191,6 +243,7 @@ public sealed class ChatHub : Hub
 
         if (!isMember)
         {
+            _logger.LogWarning("Security event: SignalR EditMessage denied for Account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             throw new HubException("Access denied to this conversation.");
         }
 
@@ -205,6 +258,7 @@ public sealed class ChatHub : Hub
 
             var messageEntity = await _dbContext.Messages
                 .AsNoTracking()
+                .Include(m => m.Sender)
                 .FirstOrDefaultAsync(m => m.MessageId == response.MessageId, Context.ConnectionAborted);
 
             if (messageEntity is not null)
@@ -236,6 +290,7 @@ public sealed class ChatHub : Hub
         Guid conversationId,
         Guid messageId)
     {
+        EnsureNotExpired();
         var accountId = Context.User?.FindFirst(
             JwtRegisteredClaimNames.Sub)?.Value;
 
@@ -258,6 +313,7 @@ public sealed class ChatHub : Hub
 
         if (!isMember)
         {
+            _logger.LogWarning("Security event: SignalR DeleteMessage denied for Account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             throw new HubException("Access denied to this conversation.");
         }
 
@@ -299,6 +355,7 @@ public sealed class ChatHub : Hub
             DateTime? beforeUtc = null,
             DateTime? afterUtc = null)
     {
+        EnsureNotExpired();
         var accountId = AccountId;
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -315,8 +372,11 @@ public sealed class ChatHub : Hub
                 Context.ConnectionAborted);
 
         if (!isMember)
+        {
+            _logger.LogWarning("Security event: SignalR GetMessages denied for Account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             throw new HubException(
                 "Access denied to this conversation.");
+        }
 
         return await _messageService.GetMessagesAsync(
             conversationId,

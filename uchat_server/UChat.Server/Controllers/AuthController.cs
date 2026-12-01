@@ -13,15 +13,18 @@ public sealed class AuthController : ControllerBase
     private readonly RegisterUserService _registerService;
     private readonly LoginUserService _loginService;
     private readonly JwtTokenService _jwtTokenService;
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         RegisterUserService registerService,
         LoginUserService loginService,
-        JwtTokenService jwtTokenService)
+        JwtTokenService jwtTokenService,
+        ILogger<AuthController> logger)
     {
         _registerService = registerService;
         _loginService = loginService;
         _jwtTokenService = jwtTokenService;
+        _logger = logger;
     }
 
     [AllowAnonymous]
@@ -34,6 +37,8 @@ public sealed class AuthController : ControllerBase
         {
             var user = await _registerService.RegisterAsync(
                 request, cancellationToken);
+
+            _logger.LogInformation("New user registered: UserName={UserName}, AccountId={AccountId}", user.UserName, user.AccountId);
 
             var response = new RegisterResponse(
                 user.AccountId,
@@ -65,6 +70,11 @@ public sealed class AuthController : ControllerBase
 
         if (user is null)
         {
+            _logger.LogWarning(
+                "Security event: Failed login attempt for username '{UserName}' from IP {RemoteIp}",
+                request.Username?.Trim(),
+                HttpContext.Connection.RemoteIpAddress?.ToString());
+
             return Unauthorized(new
             {
                 error = "Invalid username or password."
@@ -72,6 +82,7 @@ public sealed class AuthController : ControllerBase
         }
 
         var token = _jwtTokenService.GenerateToken(user);
+        _logger.LogInformation("User '{UserName}' (AccountId={AccountId}) logged in successfully", user.UserName, user.AccountId);
 
         return Ok(new LoginResponse(
             AccessToken: token,
@@ -83,18 +94,25 @@ public sealed class AuthController : ControllerBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        var accountId = User.FindFirst(
-            System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var accountId = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+            ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
 
         if (string.IsNullOrWhiteSpace(accountId))
         {
-            return Unauthorized();
+            _logger.LogWarning("Security event: /api/auth/me called with token missing sub/nameidentifier claim");
+            return Unauthorized(new { error = "Unauthorized." });
         }
+
+        var username = User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.UniqueName)?.Value
+            ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
+            ?? User.FindFirst("unique_name")?.Value
+            ?? User.Identity?.Name;
 
         return Ok(new
         {
             accountId,
-            username = User.Identity?.Name
+            username
         });
     }
 }

@@ -488,3 +488,20 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Secrets, certificates and environment configuration
+.env
+.env.*
+*.pfx
+*.p12
+*.pkcs12
+*.pem
+*.crt
+*.cer
+*.der
+*.key
+secrets.json
+*.publishsettings
+appsettings.Production.json
+appsettings.*.local.json
+
