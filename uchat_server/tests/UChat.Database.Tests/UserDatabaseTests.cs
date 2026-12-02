@@ -114,8 +114,56 @@ public class UserDatabaseTests
 
         context.Users.Add(user2);
 
-        // Якщо в AppDbContext налаштовано нормалізацію або COLLATE NOCASE, база кине DbUpdateException
+        // If normalization or COLLATE NOCASE is configured in AppDbContext, the database will throw a DbUpdateException
         await Assert.ThrowsAsync<DbUpdateException>(
             () => context.SaveChangesAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Profile_AvatarUrl_And_Bio_Can_Be_Updated_And_Cleared()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_profile_1", "kate_dev", "Kate", "hash")
+        {
+            AvatarUrl = "avatars/default.png",
+            Bio = "Initial bio"
+        };
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        user.AvatarUrl = "avatars/kate_custom.webp";
+        user.Bio = "C# & Avalonia Developer";
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        await context.SaveChangesAsync(ct);
+
+        var updated = await context.Users.AsNoTracking().SingleAsync(u => u.AccountId == "acc_profile_1", ct);
+        Assert.Equal("avatars/kate_custom.webp", updated.AvatarUrl);
+        Assert.Equal("C# & Avalonia Developer", updated.Bio);
+
+        user.AvatarUrl = null;
+        user.Bio = null;
+        await context.SaveChangesAsync(ct);
+
+        var cleared = await context.Users.AsNoTracking().SingleAsync(u => u.AccountId == "acc_profile_1", ct);
+        Assert.Null(cleared.AvatarUrl);
+        Assert.Null(cleared.Bio);
+    }
+
+    [Theory]
+    [InlineData("", "valid_nick", "Valid Name", "hash")]
+    [InlineData("acc_1", "   ", "Valid Name", "hash")]
+    [InlineData("acc_1", "valid_nick", "", "hash")]
+    [InlineData("acc_1", "valid_nick", "Valid Name", "   ")]
+    public void UserEntity_EmptyOrWhitespaceRequiredFields_ThrowsArgumentException(
+        string accountId,
+        string userName,
+        string displayName,
+        string passwordHash)
+    {
+        Assert.Throws<ArgumentException>(() => new User(accountId, userName, displayName, passwordHash));
     }
 }

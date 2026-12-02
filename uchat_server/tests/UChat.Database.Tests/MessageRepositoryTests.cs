@@ -675,4 +675,43 @@ public class MessageRepositoryTests
         await Assert.ThrowsAnyAsync<Exception>(() =>
             service.DeleteMessageAsync(chat.ConversationId, missingMessageId, user.AccountId, cancellationToken: ct));
     }
+
+    [Fact]
+    public async Task GroupConversation_Saves_And_Retrieves_Chronological_History_From_Multiple_Members()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var owner = new User("acc_grp_owner", "owner_usr", "Owner", "hash1");
+        var member1 = new User("acc_grp_m1", "member_one", "Member One", "hash2");
+        var member2 = new User("acc_grp_m2", "member_two", "Member Two", "hash3");
+        context.Users.AddRange(owner, member1, member2);
+
+        var group = new Conversation(ConversationType.Group, "Project Discussion");
+        context.Conversations.Add(group);
+        context.Members.AddRange(
+            new ConversationMember(group.ConversationId, owner.AccountId, MemberRole.Owner),
+            new ConversationMember(group.ConversationId, member1.AccountId, MemberRole.Member),
+            new ConversationMember(group.ConversationId, member2.AccountId, MemberRole.Member));
+        await context.SaveChangesAsync(ct);
+
+        var messageService = new MessageService(new EfMessageRepository(context));
+
+        var (m1, _) = await messageService.SaveMessageAsync(group.ConversationId, owner.AccountId, "Welcome!", clientMessageId: "grp-1", cancellationToken: ct);
+        var (m2, _) = await messageService.SaveMessageAsync(group.ConversationId, member1.AccountId, "Hi!", clientMessageId: "grp-2", cancellationToken: ct);
+        var (m3, _) = await messageService.SaveMessageAsync(group.ConversationId, member2.AccountId, "Hello!", clientMessageId: "grp-3", cancellationToken: ct);
+
+        var history = await messageService.GetMessagesAsync(group.ConversationId, limit: 50, cancellationToken: ct);
+
+        Assert.Equal(3, history.Count);
+        Assert.Equal(new[] { m1.MessageId, m2.MessageId, m3.MessageId }, history.Select(m => m.MessageId));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            messageService.EditMessageAsync(group.ConversationId, m1.MessageId, member1.AccountId, "Hacked", cancellationToken: ct));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            messageService.DeleteMessageAsync(group.ConversationId, m1.MessageId, member2.AccountId, cancellationToken: ct));
+    }
 }

@@ -67,4 +67,54 @@ public class UsersApiIntegrationTests
         var response = await client.GetAsync("/api/users/search?query=test", ct);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task SearchUsers_CaseInsensitive_And_EscapesSqlWildcards()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, token) = await client.RegisterAndLoginAsync("wild_owner", "Owner", "Password123!", ct);
+        await client.RegisterAndLoginAsync("target_alpha", "Target Alpha", "Password123!", ct);
+        await client.RegisterAndLoginAsync("other_beta", "Other Beta", "Password123!", ct);
+
+        using var authedClient = factory.CreateAuthorizedClient(token);
+
+        // Case-insensitive search
+        var upperResp = await authedClient.GetAsync("/api/users/search?query=TARGET", ct);
+        Assert.Equal(HttpStatusCode.OK, upperResp.StatusCode);
+        var upperResults = await upperResp.Content.ReadFromJsonAsync<IReadOnlyList<UserSearchResult>>(JsonOptions, ct);
+        Assert.Single(upperResults!);
+
+        // SQL wildcards '%' should not return all database users
+        var wildcardResp = await authedClient.GetAsync("/api/users/search?query=%25", ct);
+        Assert.Equal(HttpStatusCode.OK, wildcardResp.StatusCode);
+        var wildcardResults = await wildcardResp.Content.ReadFromJsonAsync<IReadOnlyList<UserSearchResult>>(JsonOptions, ct);
+        Assert.Empty(wildcardResults!);
+    }
+
+    [Fact]
+    public async Task SearchUsers_RespectsCustomLimit_And_RejectsEmptyQuery()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, token) = await client.RegisterAndLoginAsync("lim_owner", "Owner", "Password123!", ct);
+        for (int i = 1; i <= 5; i++)
+        {
+            await client.RegisterAndLoginAsync($"dev_member_{i}", $"Dev {i}", "Password123!", ct);
+        }
+
+        using var authedClient = factory.CreateAuthorizedClient(token);
+
+        var limitedResp = await authedClient.GetAsync("/api/users/search?query=dev_member&limit=2", ct);
+        Assert.Equal(HttpStatusCode.OK, limitedResp.StatusCode);
+        var limited = await limitedResp.Content.ReadFromJsonAsync<IReadOnlyList<UserSearchResult>>(JsonOptions, ct);
+        Assert.Equal(2, limited!.Count);
+
+        var emptyQueryResp = await authedClient.GetAsync("/api/users/search?query=", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyQueryResp.StatusCode);
+    }
 }

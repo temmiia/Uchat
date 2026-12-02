@@ -131,4 +131,91 @@ public class AuthApiIntegrationTests
         var meResponse = await client.GetAsync("/api/auth/me", ct);
         Assert.Equal(HttpStatusCode.Unauthorized, meResponse.StatusCode);
     }
+
+    [Theory]
+    [InlineData("user_with_33_characters_long_name", "Display", "Password123!")] // > 32 символів
+    [InlineData("   ", "Display", "Password123!")] // Лише пробіли у username
+    [InlineData("valid_user", "   ", "Password123!")] // Лише пробіли у DisplayName
+    [InlineData("valid_user", "Display", "   ")] // Лише пробіли у паролі
+    public async Task Register_BoundaryAndInjectionInputs_Returns400BadRequest(
+        string username,
+        string displayName,
+        string password)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(username, displayName, password),
+            ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_SqlInjectionPayloadInUsername_TreatedAsLiteralTextSafely()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        const string payload = "admin' OR 1=1--";
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(payload, "Display", "Password123!"),
+            ct);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        using var db = factory.CreateDbContext();
+        Assert.Equal(1, await db.Users.CountAsync(ct));
+        Assert.True(await db.Users.AnyAsync(u => u.UserName == payload, ct));
+    }
+
+    [Fact]
+    public async Task AuthEndpoints_MalformedJsonBody_Returns400BadRequest_Not500()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        using var badRegContent = new StringContent("{ invalid json", System.Text.Encoding.UTF8, "application/json");
+        var regResp = await client.PostAsync("/api/auth/register", badRegContent, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, regResp.StatusCode);
+
+        using var badLoginContent = new StringContent("{ invalid json", System.Text.Encoding.UTF8, "application/json");
+        var loginResp = await client.PostAsync("/api/auth/login", badLoginContent, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, loginResp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_CaseInsensitiveUsernameWithWhitespace_Returns200_And_UnknownUserReturns401()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest("CaseUser_01", "Case User", "Password123!"), ct);
+
+        var okLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("  cAsEuSeR_01  ", "Password123!"), ct);
+        Assert.Equal(HttpStatusCode.OK, okLogin.StatusCode);
+
+        var unknownLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("completely_unknown", "Password123!"), ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, unknownLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_WithMalformedBearerToken_Returns401Unauthorized()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "not.a.valid.jwt");
+        var response = await client.GetAsync("/api/auth/me", ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

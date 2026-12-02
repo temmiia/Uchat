@@ -270,4 +270,92 @@ public class SignalRIntegrationTests
             await hubB.InvokeAsync("EditMessage", conv.ConversationId, msg!.MessageId, "Compromised content", ct);
         });
     }
+
+    [Fact]
+    public async Task SignalR_Connect_WithMalformedToken_FailsWithHttpRequestException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+
+        var hubUri = new Uri(factory.Server.BaseAddress, "hubs/chat");
+        await using var hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.Transports = HttpTransportType.LongPolling;
+                options.AccessTokenProvider = () => Task.FromResult<string?>("corrupted.jwt.token");
+                options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+            })
+            .Build();
+
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => hubConnection.StartAsync(ct));
+    }
+
+    [Fact]
+    public async Task SignalR_LeaveConversation_StopsReceivingConversationEvents()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, tokenA) = await client.RegisterAndLoginAsync("leave_rt_a", "Alice", "Password123!", ct);
+        var (_, tokenB) = await client.RegisterAndLoginAsync("leave_rt_b", "Bob", "Password123!", ct);
+
+        using var clientA = factory.CreateAuthorizedClient(tokenA);
+        var convResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("leave_rt_b"), ct);
+        var conv = await convResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        await using var hubA = await factory.CreateHubConnectionAsync(tokenA);
+        await using var hubB = await factory.CreateHubConnectionAsync(tokenB);
+
+        await hubB.InvokeAsync("JoinConversation", conv!.ConversationId, ct);
+        await hubB.InvokeAsync("LeaveConversation", conv.ConversationId, ct);
+
+        var receivedAfterLeave = new TaskCompletionSource<MessageResponse>();
+        hubB.On<MessageResponse>("MessageCreated", msg =>
+        {
+            if (msg.ConversationId == conv.ConversationId)
+                receivedAfterLeave.TrySetResult(msg);
+        });
+
+        await hubA.InvokeAsync("SendMessage", conv.ConversationId, "After Bob left", "leave_msg_1", null, ct);
+
+        var completed = await Task.WhenAny(receivedAfterLeave.Task, Task.Delay(TimeSpan.FromSeconds(1), ct));
+        Assert.NotSame(receivedAfterLeave.Task, completed);
+    }
+
+    [Fact]
+    public async Task SignalR_ValidationAndAuthorizationErrors_ThrowHubExceptionWithoutDisconnecting()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, tokenA) = await client.RegisterAndLoginAsync("val_rt_a", "Alice", "Password123!", ct);
+        var (_, tokenB) = await client.RegisterAndLoginAsync("val_rt_b", "Bob", "Password123!", ct);
+        var (_, tokenOutsider) = await client.RegisterAndLoginAsync("val_rt_out", "Outsider", "Password123!", ct);
+
+        using var clientA = factory.CreateAuthorizedClient(tokenA);
+        var convResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("val_rt_b"), ct);
+        var conv = await convResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        var msgResp = await clientA.PostAsJsonAsync($"/api/conversations/{conv!.ConversationId}/messages", new SendMessageRequest("Alice msg"), ct);
+        var msg = await msgResp.Content.ReadFromJsonAsync<MessageResponse>(JsonOptions, ct);
+
+        await using var hubA = await factory.CreateHubConnectionAsync(tokenA);
+        await using var hubB = await factory.CreateHubConnectionAsync(tokenB);
+        await using var hubOutsider = await factory.CreateHubConnectionAsync(tokenOutsider);
+
+        // Empty message or message exceeding 4000 characters
+        await Assert.ThrowsAsync<HubException>(() => hubA.InvokeAsync("SendMessage", conv.ConversationId, "   ", null, null, ct));
+        await Assert.ThrowsAsync<HubException>(() => hubA.InvokeAsync("SendMessage", conv.ConversationId, new string('x', 4001), null, null, ct));
+
+        // Attempt by another participant to delete someone else's message
+        await Assert.ThrowsAsync<HubException>(() => hubB.InvokeAsync("DeleteMessage", conv.ConversationId, msg!.MessageId, ct));
+
+        // Attempt by an external user to read the history
+        await Assert.ThrowsAsync<HubException>(() => hubOutsider.InvokeAsync<IReadOnlyList<MessageResponse>>("GetMessages", conv.ConversationId, 10, null, null, ct));
+
+        // The connection remains active after a HubException
+        Assert.Equal(HubConnectionState.Connected, hubA.State);
+    }
 }

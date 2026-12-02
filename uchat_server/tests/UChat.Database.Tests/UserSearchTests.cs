@@ -179,4 +179,31 @@ public class UserSearchTests
             // A contract is also valid with a negative or zero limit
         }
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(101)]
+    public async Task UsersController_Search_OutOfRangeLimit_DefaultsTo20(int outOfRangeLimit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        for (int i = 1; i <= 25; i++)
+        {
+            context.Users.Add(new User($"acc_{i:D2}", $"dev_user_{i:D2}", $"Dev {i}", "hash"));
+        }
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+        var controller = new UChat.Server.Controllers.UsersController(searchService);
+
+        var actionResult = await controller.Search("dev_user", limit: outOfRangeLimit, ct);
+        var okResult = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(actionResult.Result);
+        var users = Assert.IsAssignableFrom<IReadOnlyList<UserSearchResult>>(okResult.Value);
+
+        Assert.Equal(20, users.Count);
+    }
 }

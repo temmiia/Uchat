@@ -14,6 +14,7 @@ using UChat.Infrastructure.Repositories;
 using UChat.Server.Controllers;
 using UChat.Server.Hubs;
 using UChat.Server.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace UChat.Database.Tests;
 
@@ -148,7 +149,7 @@ public class SignalRHubAndEventDeliveryTests
         var messageService = new MessageService(new EfMessageRepository(db));
         var publisher = new ChatEventPublisher(fakeHubContext);
 
-        return new ChatHub(db, messageService, publisher)
+        return new ChatHub(db, messageService, publisher, NullLogger<ChatHub>.Instance)
         {
             Clients = fakeClients,
             Groups = fakeGroups,

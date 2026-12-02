@@ -303,4 +303,93 @@ public class SecurityAndPermissionsTests
         Assert.True(strongKey.Trim().Length >= 32);
         Assert.True(strongKey.Distinct().Count() >= 5);
     }
+
+    [Fact]
+    public async Task Login_IsCaseInsensitive_And_TrimsUsernameWhitespace()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var hasher = new PasswordHasher<User>();
+        var user = new User("acc_case_1", "MixedCaseUser", "Mixed User", "temp_hash");
+        var hash = hasher.HashPassword(user, "ValidPass123!");
+        typeof(User).GetProperty(nameof(User.PasswordHash))!.SetValue(user, hash);
+
+        context.Users.Add(user);
+        await context.SaveChangesAsync(ct);
+
+        var loginService = new LoginUserService(new EfUserRepository(context), hasher);
+        var result = await loginService.LoginAsync(
+            new LoginRequest("  mIxEdCaSeUsEr  ", "ValidPass123!"),
+            ct);
+
+        Assert.NotNull(result);
+        Assert.Equal("acc_case_1", result.AccountId);
+    }
+
+    [Fact]
+    public async Task Login_NullRequest_ThrowsArgumentNullException()
+    {
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var loginService = new LoginUserService(new EfUserRepository(context), new PasswordHasher<User>());
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            loginService.LoginAsync(null!, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Author_Cannot_Edit_Or_Delete_Own_Message_Using_Wrong_ConversationId_IDOR()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var author = new User("author_idor", "author_idor", "Author", "hash");
+        var chat1 = new Conversation(ConversationType.Direct);
+        var chat2 = new Conversation(ConversationType.Direct);
+
+        context.Users.Add(author);
+        context.Conversations.AddRange(chat1, chat2);
+        await context.SaveChangesAsync(ct);
+
+        var messageService = new MessageService(new EfMessageRepository(context));
+        var (msg, _) = await messageService.SaveMessageAsync(chat1.ConversationId, author.AccountId, "Secret", cancellationToken: ct);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            messageService.EditMessageAsync(chat2.ConversationId, msg.MessageId, author.AccountId, "Tampered", ct));
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            messageService.DeleteMessageAsync(chat2.ConversationId, msg.MessageId, author.AccountId, ct));
+    }
+
+    [Fact]
+    public async Task DeleteMessage_TwiceByAuthor_IsIdempotent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var author = new User("author_idem", "author_idem", "Author", "hash");
+        var chat = new Conversation(ConversationType.Direct);
+
+        context.Users.Add(author);
+        context.Conversations.Add(chat);
+        await context.SaveChangesAsync(ct);
+
+        var messageService = new MessageService(new EfMessageRepository(context));
+        var (msg, _) = await messageService.SaveMessageAsync(chat.ConversationId, author.AccountId, "Delete twice", cancellationToken: ct);
+
+        await messageService.DeleteMessageAsync(chat.ConversationId, msg.MessageId, author.AccountId, ct);
+        await messageService.DeleteMessageAsync(chat.ConversationId, msg.MessageId, author.AccountId, ct);
+
+        var deleted = await context.Messages.FindAsync([msg.MessageId], ct);
+        Assert.NotNull(deleted);
+        Assert.True(deleted.IsDeleted);
+    }
 }

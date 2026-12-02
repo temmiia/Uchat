@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using UChat.Application.Messages;
+using System.Net;
+using System.Net.Http.Json;
 
 namespace UChat.E2E.Tests;
 
@@ -377,5 +379,162 @@ public sealed class MessageSynchronizationTests
             TestChatClient.DeletedMessageEvent>(
             TaskCreationOptions
                 .RunContinuationsAsynchronously);
+    }
+
+    [Fact]
+    public async Task SameAccount_TwoActiveSessions_SynchronizeSendEditAndDeleteInRealTime()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServerFixture();
+        await server.StartAsync();
+
+        await using var alicePrimary = new TestChatClient(server.BaseAddress, "alice", "Alice");
+        await using var aliceSecondary = new TestChatClient(server.BaseAddress, "alice", "Alice");
+        await using var bob = new TestChatClient(server.BaseAddress, "bob", "Bob");
+
+        await alicePrimary.RegisterAsync();
+        await bob.RegisterAsync();
+
+        await alicePrimary.LoginAsync();
+        await aliceSecondary.LoginAsync();
+        await bob.LoginAsync();
+
+        await alicePrimary.ConnectAsync();
+        await aliceSecondary.ConnectAsync();
+        await bob.ConnectAsync();
+
+        var conversationId = await alicePrimary.CreateDirectAsync("bob");
+        await alicePrimary.JoinAsync(conversationId);
+        await aliceSecondary.JoinAsync(conversationId);
+
+        var secondaryCreated = NewMessageSource();
+        var secondaryEdited = NewMessageSource();
+        var secondaryDeleted = NewDeletedMessageSource();
+
+        using var subCreate = aliceSecondary.Hub.On<MessageResponse>("MessageCreated", m =>
+        {
+            if (m.ConversationId == conversationId) secondaryCreated.TrySetResult(m);
+        });
+        using var subEdit = aliceSecondary.Hub.On<MessageResponse>("MessageEdited", m =>
+        {
+            if (m.ConversationId == conversationId) secondaryEdited.TrySetResult(m);
+        });
+        using var subDelete = aliceSecondary.Hub.On<TestChatClient.DeletedMessageEvent>("MessageDeleted", e =>
+        {
+            if (e.ConversationId == conversationId) secondaryDeleted.TrySetResult(e);
+        });
+
+        await alicePrimary.SendAsync(conversationId, "From laptop");
+        var created = await secondaryCreated.Task.WaitAsync(EventTimeout, ct);
+        Assert.Equal("From laptop", created.Content);
+
+        await alicePrimary.EditAsync(conversationId, created.MessageId, "Edited from laptop");
+        var edited = await secondaryEdited.Task.WaitAsync(EventTimeout, ct);
+        Assert.Equal("Edited from laptop", edited.Content);
+
+        await alicePrimary.DeleteAsync(conversationId, created.MessageId);
+        var deleted = await secondaryDeleted.Task.WaitAsync(EventTimeout, ct);
+        Assert.Equal(created.MessageId, deleted.MessageId);
+    }
+
+    [Fact]
+    public async Task ReconnectingClient_CatchesUpMissedMessagesEditsAndDeletes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServerFixture();
+        await server.StartAsync();
+
+        await using var alice = new TestChatClient(server.BaseAddress, "alice", "Alice");
+        await using var bob = new TestChatClient(server.BaseAddress, "bob", "Bob");
+
+        await alice.RegisterAsync();
+        await bob.RegisterAsync();
+        await alice.LoginAsync();
+        await bob.LoginAsync();
+        await alice.ConnectAsync();
+        await bob.ConnectAsync();
+
+        var conversationId = await alice.CreateDirectAsync("bob");
+        await alice.JoinAsync(conversationId);
+        await bob.JoinAsync(conversationId);
+
+        var msg1 = await alice.SendRestAsync(conversationId, "Msg 1 (will be edited while Bob offline)");
+        var msg2 = await alice.SendRestAsync(conversationId, "Msg 2 (will be deleted while Bob offline)");
+
+        // Bob loses connection
+        await bob.DisconnectAsync();
+
+        // While Bob is offline, Alice edits msg1, deletes msg2, and sends msg3
+        await alice.EditAsync(conversationId, msg1.MessageId, "Msg 1 (edited offline)");
+        await alice.DeleteAsync(conversationId, msg2.MessageId);
+        var msg3 = await alice.SendRestAsync(conversationId, "Msg 3 (sent while Bob offline)");
+
+        // Bob reconnects and synchronizes history
+        await bob.ConnectAsync();
+        await bob.JoinAsync(conversationId);
+
+        var syncedHistory = await bob.GetHubHistoryAsync(conversationId);
+        Assert.Equal(2, syncedHistory.Length);
+        Assert.Equal(msg1.MessageId, syncedHistory[0].MessageId);
+        Assert.Equal("Msg 1 (edited offline)", syncedHistory[0].Content);
+        Assert.NotNull(syncedHistory[0].EditedAtUtc);
+        Assert.Equal(msg3.MessageId, syncedHistory[1].MessageId);
+        Assert.Equal("Msg 3 (sent while Bob offline)", syncedHistory[1].Content);
+    }
+
+    [Fact]
+    public async Task RestEditAndDelete_BroadcastsRealTimeSignalREventsToOtherClients()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServerFixture();
+        await server.StartAsync();
+
+        await using var alice = new TestChatClient(server.BaseAddress, "alice", "Alice");
+        await using var bob = new TestChatClient(server.BaseAddress, "bob", "Bob");
+
+        await alice.RegisterAsync();
+        await bob.RegisterAsync();
+        await alice.LoginAsync();
+        await bob.LoginAsync();
+        await alice.ConnectAsync();
+        await bob.ConnectAsync();
+
+        var conversationId = await alice.CreateDirectAsync("bob");
+        await alice.JoinAsync(conversationId);
+        await bob.JoinAsync(conversationId);
+
+        var createdMsg = await alice.SendRestAsync(conversationId, "Sent via REST");
+        var messageUrl = $"api/conversations/{conversationId}/messages/{createdMsg.MessageId}";
+
+        var bobEdited = NewMessageSource();
+        var bobDeleted = NewDeletedMessageSource();
+
+        using var subEdit = bob.Hub.On<MessageResponse>("MessageEdited", m =>
+        {
+            if (m.MessageId == createdMsg.MessageId) bobEdited.TrySetResult(m);
+        });
+        using var subDelete = bob.Hub.On<TestChatClient.DeletedMessageEvent>("MessageDeleted", e =>
+        {
+            if (e.MessageId == createdMsg.MessageId) bobDeleted.TrySetResult(e);
+        });
+
+        // Editing via HTTP PATCH -> Bob receives the event via SignalR
+        using (var patchResp = await alice.Http.PatchAsJsonAsync(messageUrl, new { Content = "Edited via REST" }, ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, patchResp.StatusCode);
+        }
+
+        var receivedEdit = await bobEdited.Task.WaitAsync(EventTimeout, ct);
+        Assert.Equal("Edited via REST", receivedEdit.Content);
+        Assert.NotNull(receivedEdit.EditedAtUtc);
+
+        // Deletion via HTTP DELETE -> Bob receives an event via SignalR
+        using (var deleteResp = await alice.Http.DeleteAsync(messageUrl, ct))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+        }
+
+        var receivedDelete = await bobDeleted.Task.WaitAsync(EventTimeout, ct);
+        Assert.Equal(createdMsg.MessageId, receivedDelete.MessageId);
     }
 }

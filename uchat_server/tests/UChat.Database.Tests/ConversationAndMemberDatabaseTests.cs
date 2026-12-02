@@ -63,4 +63,41 @@ public class ConversationAndMemberDatabaseTests
 
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task DeletingConversation_CascadesToMembersAndMessages()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_casc", "casc_usr", "Cascade", "hash");
+        var conversation = new Conversation(ConversationType.Group, "Temp Group");
+        context.Users.Add(user);
+        context.Conversations.Add(conversation);
+        context.Members.Add(new ConversationMember(conversation.ConversationId, user.AccountId, MemberRole.Owner));
+        context.Messages.Add(new Message(conversation.ConversationId, user.AccountId, "Hello"));
+        await context.SaveChangesAsync(ct);
+
+        context.Conversations.Remove(conversation);
+        await context.SaveChangesAsync(ct);
+
+        Assert.False(await context.Members.AnyAsync(ct));
+        Assert.False(await context.Messages.AnyAsync(ct));
+        Assert.True(await context.Users.AnyAsync(u => u.AccountId == "acc_casc", ct));
+    }
+
+    [Fact]
+    public async Task ConversationMember_WithInvalidForeignKeys_ThrowsDbUpdateException()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        context.Members.Add(new ConversationMember(Guid.NewGuid(), "non_existent_user", MemberRole.Member));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(ct));
+    }
 }
