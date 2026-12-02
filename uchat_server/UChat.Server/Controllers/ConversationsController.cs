@@ -79,13 +79,16 @@ public sealed class ConversationsController : ControllerBase
         if (string.IsNullOrWhiteSpace(accountId))
             return Unauthorized();
 
-        if (string.IsNullOrWhiteSpace(request.TargetUsername))
+        var username = request?.TargetUsername?
+            .Trim()
+            .TrimStart('@')
+            .Trim();
+
+        if (string.IsNullOrWhiteSpace(username))
             return BadRequest(new
             {
                 error = "Username is required."
             });
-
-        var username = request.TargetUsername.Trim();
 
         var target = await _db.Users
             .AsNoTracking()

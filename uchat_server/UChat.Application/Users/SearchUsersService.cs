@@ -16,6 +16,11 @@ public sealed class SearchUsersService
         int limit = 20,
         CancellationToken cancellationToken = default)
     {
+        if (limit <= 0)
+        {
+            return Array.Empty<UserSearchResult>();
+        }
+        
         if (string.IsNullOrWhiteSpace(query))
         {
             return Array.Empty<UserSearchResult>();
