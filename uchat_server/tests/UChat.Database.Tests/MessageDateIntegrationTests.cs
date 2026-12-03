@@ -12,6 +12,7 @@ using UChat.Infrastructure.Repositories;
 using UChat.Server.Controllers;
 using UChat.Server.Hubs;
 using UChat.Server.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace UChat.Database.Tests;
 
@@ -135,18 +136,19 @@ public sealed class MessageDateIntegrationTests
                 "Test");
 
         return new MessagesController(
-            db,
-            CreateService(db),
-            publisher)
-        {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext
-                {
-                    User = new ClaimsPrincipal(identity)
-                }
-            }
-        };
+    db,
+    CreateService(db),
+    publisher,
+    NullLogger<MessagesController>.Instance)
+{
+    ControllerContext = new ControllerContext
+    {
+        HttpContext = new DefaultHttpContext
+{
+    User = new ClaimsPrincipal(identity)
+}
+    }
+};
     }
 
     [Fact]

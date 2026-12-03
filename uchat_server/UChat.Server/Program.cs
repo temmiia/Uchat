@@ -53,7 +53,8 @@ if (!cliPort.HasValue)
 
 var builder = WebApplication.CreateBuilder(args);
 
-if (cliPort.HasValue)
+if (cliPort.HasValue &&
+    string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 {
     builder.WebHost.UseUrls($"http://0.0.0.0:{cliPort.Value}");
 }
@@ -288,8 +289,15 @@ if (app.Environment.IsDevelopment())
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<ChatHub>("/hubs/chat");
-app.MapHub<ChatHub>("/chatHub");
+app.MapHub<ChatHub>("/hubs/chat", options =>
+{
+    options.CloseOnAuthenticationExpiration = true;
+});
+
+app.MapHub<ChatHub>("/chatHub", options =>
+{
+    options.CloseOnAuthenticationExpiration = true;
+});
 app.UseRateLimiter();
 
 app.MapGet("/health", () =>
