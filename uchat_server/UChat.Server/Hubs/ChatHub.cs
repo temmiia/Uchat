@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using UChat.Infrastructure.Data;
 using UChat.Application.Messages;
 using UChat.Server.Services;
+using Microsoft.Extensions.Logging;
+using System.Globalization;
 
 namespace UChat.Server.Hubs;
 
@@ -13,21 +15,24 @@ namespace UChat.Server.Hubs;
 public sealed class ChatHub : Hub
 {
     private readonly AppDbContext _dbContext;
-    private readonly MessageService _messageService;
-    private readonly ChatEventPublisher _eventPublisher;
-    private readonly UserPresenceTracker _presenceTracker;
+private readonly MessageService _messageService;
+private readonly ChatEventPublisher _eventPublisher;
+private readonly UserPresenceTracker _presenceTracker;
+private readonly ILogger<ChatHub> _logger;
 
-    public ChatHub(
-        AppDbContext dbContext,
-        MessageService messageService,
-        ChatEventPublisher eventPublisher,
-        UserPresenceTracker presenceTracker)
-    {
-        _dbContext = dbContext;
-        _messageService = messageService;
-        _eventPublisher = eventPublisher;
-        _presenceTracker = presenceTracker;
-    }
+public ChatHub(
+    AppDbContext dbContext,
+    MessageService messageService,
+    ChatEventPublisher eventPublisher,
+    UserPresenceTracker presenceTracker,
+    ILogger<ChatHub> logger)
+{
+    _dbContext = dbContext;
+    _messageService = messageService;
+    _eventPublisher = eventPublisher;
+    _presenceTracker = presenceTracker;
+    _logger = logger;
+}
 
     private string? AccountId =>
         Context.User?.FindFirstValue(
@@ -43,6 +48,29 @@ public sealed class ChatHub : Hub
         ?? Context.User?.FindFirstValue(
             "unique_name")
         ?? Context.User?.Identity?.Name;
+
+    private void EnsureNotExpired()
+{
+    var expiration = Context.User?.FindFirstValue(
+        JwtRegisteredClaimNames.Exp);
+
+    if (!long.TryParse(
+            expiration,
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out var expiresAt) ||
+        expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+    {
+        _logger.LogWarning(
+            "Security event: expired or invalid JWT for connection {ConnectionId}",
+            Context.ConnectionId);
+
+        Context.Abort();
+
+        throw new HubException(
+            "Authentication token has expired or is invalid.");
+    }
+}
 
     public override async Task OnConnectedAsync()
     {
