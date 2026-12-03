@@ -36,44 +36,46 @@ public sealed class EfMessageRepository : IMessageRepository
     }
 
     public async Task<IReadOnlyList<Message>>
-        GetByConversationIdAsync(
-            Guid conversationId,
-            int limit = 50,
-            DateTime? beforeUtc = null,
-            DateTime? afterUtc = null,
-            CancellationToken cancellationToken = default)
+    GetByConversationIdAsync(
+        Guid conversationId,
+        int limit = 50,
+        DateTime? beforeUtc = null,
+        DateTime? afterUtc = null,
+        CancellationToken cancellationToken = default)
+{
+    var query = _context.Messages
+        .AsNoTracking()
+        .Include(m => m.Sender)
+        .Where(m =>
+            m.ConversationId == conversationId
+            && !m.IsDeleted);
+
+    if (afterUtc.HasValue)
     {
-        var query = _context.Messages
-            .AsNoTracking()
-            .Include(m => m.Sender)
-            .Where(m =>
-                m.ConversationId == conversationId
-                && !m.IsDeleted);
-
-        if (afterUtc.HasValue)
-        {
-            return await query
-                .Where(m => m.CreatedAtUtc > afterUtc.Value)
-                .OrderBy(m => m.CreatedAtUtc)
-                .Take(limit)
-                .ToListAsync(cancellationToken);
-        }
-
-        if (beforeUtc.HasValue)
-        {
-            query = query.Where(
-                m => m.CreatedAtUtc < beforeUtc.Value);
-        }
-
-        var items = await query
-            .OrderByDescending(m => m.CreatedAtUtc)
+        return await query
+            .Where(m => m.CreatedAtUtc > afterUtc.Value)
+            .OrderBy(m => m.CreatedAtUtc)
+            .ThenBy(m => m.MessageId)
             .Take(limit)
             .ToListAsync(cancellationToken);
-
-        items.Reverse();
-
-        return items;
     }
+
+    if (beforeUtc.HasValue)
+    {
+        query = query.Where(
+            m => m.CreatedAtUtc < beforeUtc.Value);
+    }
+
+    var items = await query
+        .OrderByDescending(m => m.CreatedAtUtc)
+        .ThenByDescending(m => m.MessageId)
+        .Take(limit)
+        .ToListAsync(cancellationToken);
+
+    items.Reverse();
+
+    return items;
+}
 
     public async Task<Message?> GetByIdAsync(
         Guid messageId,

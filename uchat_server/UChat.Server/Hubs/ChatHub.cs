@@ -373,4 +373,54 @@ public sealed class ChatHub : Hub
             afterUtc,
             Context.ConnectionAborted);
     }
+
+    public async Task<IReadOnlyList<MessageDateGroupResponse>>
+    GetGroupedMessages(
+        Guid conversationId,
+        string? timeZoneId,
+        int limit = 50,
+        DateTime? beforeUtc = null,
+        DateTime? afterUtc = null)
+{
+    var accountId = AccountId;
+
+    if (string.IsNullOrWhiteSpace(accountId))
+    {
+        throw new HubException("Unauthorized.");
+    }
+
+    if (conversationId == Guid.Empty)
+    {
+        throw new HubException("Invalid conversation ID.");
+    }
+
+    var isMember = await _dbContext.Members
+        .AsNoTracking()
+        .AnyAsync(
+            member =>
+                member.ConversationId == conversationId &&
+                member.AccountId == accountId,
+            Context.ConnectionAborted);
+
+    if (!isMember)
+    {
+        throw new HubException(
+            "Access denied to this conversation.");
+    }
+
+    try
+    {
+        return await _messageService.GetGroupedMessagesAsync(
+            conversationId,
+            timeZoneId,
+            limit,
+            beforeUtc,
+            afterUtc,
+            Context.ConnectionAborted);
+    }
+    catch (ArgumentException ex)
+    {
+        throw new HubException(ex.Message);
+    }
+}
 }
