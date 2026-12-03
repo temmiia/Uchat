@@ -17,15 +17,18 @@ public sealed class MessagesController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly MessageService _messageService;
     private readonly ChatEventPublisher _eventPublisher;
+    private readonly ILogger<MessagesController> _logger;
 
     public MessagesController(
         AppDbContext dbContext,
         MessageService messageService,
-        ChatEventPublisher eventPublisher)
+        ChatEventPublisher eventPublisher,
+        ILogger<MessagesController> logger)
     {
         _dbContext = dbContext;
         _messageService = messageService;
         _eventPublisher = eventPublisher;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -48,6 +51,7 @@ public sealed class MessagesController : ControllerBase
 
         if (!isMember)
         {
+            _logger.LogWarning("Security event: Forbidden history access attempt by account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             return Forbid();
         }
 
@@ -79,6 +83,7 @@ public sealed class MessagesController : ControllerBase
 
         if (!isMember)
         {
+            _logger.LogWarning("Security event: Forbidden history access attempt by account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             return Forbid();
         }
 
@@ -108,6 +113,8 @@ public sealed class MessagesController : ControllerBase
                         messageEntity,
                         cancellationToken);
                 }
+
+                _logger.LogInformation("Message {MessageId} created in conversation {ConversationId} by account {AccountId}", response.MessageId, conversationId, accountId);
 
                 return StatusCode(
                     StatusCodes.Status201Created, response);
@@ -139,6 +146,7 @@ public sealed class MessagesController : ControllerBase
         var isMember = await CheckMembershipAsync(conversationId, accountId, cancellationToken);
         if (!isMember)
         {
+            _logger.LogWarning("Security event: Forbidden history access attempt by account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             return Forbid();
         }
 
@@ -153,12 +161,15 @@ public sealed class MessagesController : ControllerBase
 
             var messageEntity = await _dbContext.Messages
                 .AsNoTracking()
+                .Include(m => m.Sender)
                 .FirstOrDefaultAsync(m => m.MessageId == response.MessageId, cancellationToken);
 
             if (messageEntity is not null)
             {
                 await _eventPublisher.PublishMessageEditedAsync(messageEntity, cancellationToken);
             }
+
+            _logger.LogInformation("Message {MessageId} edited in conversation {ConversationId} by account {AccountId}", messageId, conversationId, accountId);
 
             return Ok(response);
         }
@@ -168,6 +179,7 @@ public sealed class MessagesController : ControllerBase
         }
         catch (UnauthorizedAccessException)
         {
+            _logger.LogWarning("Security event: Unauthorized message modification attempt by account {AccountId} for message {MessageId}", accountId, messageId);
             return Forbid();
         }
         catch (KeyNotFoundException ex)
@@ -196,6 +208,7 @@ public sealed class MessagesController : ControllerBase
         var isMember = await CheckMembershipAsync(conversationId, accountId, cancellationToken);
         if (!isMember)
         {
+            _logger.LogWarning("Security event: Forbidden history access attempt by account {AccountId} to conversation {ConversationId}", accountId, conversationId);
             return Forbid();
         }
 
@@ -209,6 +222,8 @@ public sealed class MessagesController : ControllerBase
 
             await _eventPublisher.PublishMessageDeletedAsync(conversationId, messageId, cancellationToken);
 
+            _logger.LogInformation("Message {MessageId} deleted in conversation {ConversationId} by account {AccountId}", messageId, conversationId, accountId);
+
             return NoContent();
         }
         catch (ArgumentException ex)
@@ -217,6 +232,7 @@ public sealed class MessagesController : ControllerBase
         }
         catch (UnauthorizedAccessException)
         {
+            _logger.LogWarning("Security event: Unauthorized message modification attempt by account {AccountId} for message {MessageId}", accountId, messageId);
             return Forbid();
         }
         catch (KeyNotFoundException ex)

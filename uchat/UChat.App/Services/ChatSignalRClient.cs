@@ -22,7 +22,7 @@ public sealed class ChatSignalRClient : IAsyncDisposable
     public ChatSignalRClient()
     {
         _connection = new HubConnectionBuilder()
-            .WithUrl("http://localhost:5049/hubs/chat", options =>
+            .WithUrl(NetworkConfig.HubUrl, options =>
             {
                 options.AccessTokenProvider =
                     () => Task.FromResult(AuthSession.AccessToken);
@@ -45,11 +45,8 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             MessageDeleted?.Invoke(message);
         });
 
-        _connection.On<Guid>("ConversationCreated", conversationId =>
+        _connection.On<Guid>("ConversationCreated", _ =>
         {
-            Console.WriteLine(
-                $"[SignalR] ConversationCreated: {conversationId}");
-
             ConversationCreated?.Invoke();
         });
 
@@ -60,18 +57,12 @@ public sealed class ChatSignalRClient : IAsyncDisposable
 
         _connection.Reconnected += connectionId =>
         {
-            Console.WriteLine("[SignalR] Reconnected");
-
             Reconnected?.Invoke();
-
             return Task.CompletedTask;
         };
 
-        _connection.Closed += error =>
+        _connection.Closed += _ =>
         {
-            Console.WriteLine(
-                $"[SignalR] Closed: {error?.Message}");
-
             return Task.CompletedTask;
         };
     }
@@ -88,9 +79,6 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             if (_connection.State == HubConnectionState.Disconnected)
             {
                 await _connection.StartAsync();
-
-                Console.WriteLine(
-                    $"[SignalR] Connected. Account: {AuthSession.AccountId}");
             }
         }
         finally
