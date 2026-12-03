@@ -358,4 +358,72 @@ public class DirectConversationCreationTests
             return ValueTask.FromResult(result);
         }
     }
+
+    [Fact]
+    public async Task CreateDirect_Handles_AtPrefix_And_SameInitiatorRepeat_Idempotently()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var services = CreateServices();
+
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        await AddUsersAsync(db, ct);
+
+        var aliceController = CreateController(db, "alice-id", services);
+
+        var first = await aliceController.CreateDirect(new("  @BOB  "), ct);
+        var firstId = GetConversationId(first, StatusCodes.Status201Created);
+
+        var second = await aliceController.CreateDirect(new("bob"), ct);
+        var secondId = GetConversationId(second, StatusCodes.Status200OK);
+
+        Assert.Equal(firstId, secondId);
+        await AssertSingleDirectChatAsync(db, firstId, ct);
+    }
+
+    [Fact]
+    public async Task CreateDirect_NullTargetUsername_ReturnsBadRequest()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var services = CreateServices();
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        var controller = CreateController(db, "alice-id", services);
+        var result = await controller.CreateDirect(new(null!), ct);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+    }
+
+    [Fact]
+    public async Task CreateDirect_Supports_NameIdentifierClaim_And_MixedCaseUsername()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var services = CreateServices();
+        var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = db;
+
+        await AddUsersAsync(db, ct);
+
+        var hubContext = services.GetRequiredService<IHubContext<ChatHub>>();
+        var controller = new ConversationsController(db, new ChatEventPublisher(hubContext))
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(
+                        new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "alice-id")], "Bearer"))
+                }
+            }
+        };
+
+        var result = await controller.CreateDirect(new("  bOb  "), ct);
+        var conversationId = GetConversationId(result, StatusCodes.Status201Created);
+        await AssertSingleDirectChatAsync(db, conversationId, ct);
+    }
 }

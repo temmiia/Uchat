@@ -92,4 +92,27 @@ public class MessageDatabaseTests
         Assert.Equal("Msg 2", history[1].Content);
         Assert.Equal("Msg 3", history[2].Content);
     }
+
+    [Fact]
+    public async Task ForeignKey_Violation_Throws_DbUpdateException_For_Invalid_Sender_Or_Conversation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var orphanMessage = new Message(Guid.NewGuid(), "non_existent_account", "Orphan");
+        context.Messages.Add(orphanMessage);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(ct));
+    }
+
+    [Fact]
+    public void DomainEntity_EditContent_OnDeletedMessage_ThrowsInvalidOperationException()
+    {
+        var msg = new Message(Guid.NewGuid(), "acc_1", "Initial");
+        msg.MarkAsDeleted();
+
+        Assert.Throws<InvalidOperationException>(() => msg.EditContent("Resurrected"));
+    }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UChat.Infrastructure.Data;
+using UChat.Domain.Entities;
 
 namespace UChat.Database.Tests;
 
@@ -53,6 +54,48 @@ public class DatabaseInitializerTests
             if (File.Exists(shmFile))
             {
                 File.Delete(shmFile);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InitializeAsync_IsIdempotent_And_EnablesForeignKeys()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDbPath = Path.Combine(Path.GetTempPath(), $"uchat_idem_{Guid.NewGuid():N}.db");
+        var connectionString = $"Data Source={tempDbPath}";
+
+        try
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite(connectionString)
+                .Options;
+
+            await using (var context = new AppDbContext(options))
+            {
+                await DatabaseInitializer.InitializeAsync(context, ct);
+                context.Users.Add(new User("acc_persist", "persist_usr", "Persist", "hash"));
+                await context.SaveChangesAsync(ct);
+
+                // Повторна ініціалізація поверх існуючих даних
+                await DatabaseInitializer.InitializeAsync(context, ct);
+
+                Assert.Equal(1, await context.Users.CountAsync(ct));
+
+                await using var fkCmd = context.Database.GetDbConnection().CreateCommand();
+                fkCmd.CommandText = "PRAGMA foreign_keys;";
+                await context.Database.OpenConnectionAsync(ct);
+                var fkEnabled = Convert.ToInt64(await fkCmd.ExecuteScalarAsync(ct));
+                Assert.Equal(1L, fkEnabled);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var ext in new[] { "", "-wal", "-shm" })
+            {
+                var f = tempDbPath + ext;
+                if (File.Exists(f)) File.Delete(f);
             }
         }
     }

@@ -574,4 +574,181 @@ public class MessageRepositoryTests
         Assert.NotNull(inDb);
         Assert.True(inDb.IsDeleted);
     }
+
+    [Fact]
+    public async Task EditAndDelete_Throw_When_MessageBelongsToDifferentConversation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var author = new User("acc_author", "author", "Author", "hash");
+        var chat1 = new Conversation(ConversationType.Direct);
+        var chat2 = new Conversation(ConversationType.Direct);
+        context.Users.Add(author);
+        context.Conversations.AddRange(chat1, chat2);
+        await context.SaveChangesAsync(ct);
+
+        var repo = new EfMessageRepository(context);
+        var service = new MessageService(repo);
+
+        var (msgInChat1, _) = await service.SaveMessageAsync(chat1.ConversationId, author.AccountId, "Secret in chat 1", cancellationToken: ct);
+
+        // Attempting to edit or delete a message from chat1 by passing the ID of chat2
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.EditMessageAsync(chat2.ConversationId, msgInChat1.MessageId, author.AccountId, "Tampered", cancellationToken: ct));
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.DeleteMessageAsync(chat2.ConversationId, msgInChat1.MessageId, author.AccountId, cancellationToken: ct));
+
+        var untouched = await repo.GetByIdAsync(msgInChat1.MessageId, ct);
+        Assert.NotNull(untouched);
+        Assert.Equal("Secret in chat 1", untouched.Content);
+        Assert.False(untouched.IsDeleted);
+    }
+
+    [Fact]
+    public async Task Same_ClientMessageId_In_Different_Conversations_Creates_Distinct_Messages()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_u1", "user1", "User 1", "hash");
+        var chat1 = new Conversation(ConversationType.Direct);
+        var chat2 = new Conversation(ConversationType.Direct);
+        context.Users.Add(user);
+        context.Conversations.AddRange(chat1, chat2);
+        await context.SaveChangesAsync(ct);
+
+        var service = new MessageService(new EfMessageRepository(context));
+
+        var (msg1, dup1) = await service.SaveMessageAsync(chat1.ConversationId, user.AccountId, "Hello chat 1", clientMessageId: "shared-uuid", cancellationToken: ct);
+        var (msg2, dup2) = await service.SaveMessageAsync(chat2.ConversationId, user.AccountId, "Hello chat 2", clientMessageId: "shared-uuid", cancellationToken: ct);
+
+        Assert.False(dup1);
+        Assert.False(dup2);
+        Assert.NotEqual(msg1.MessageId, msg2.MessageId);
+    }
+
+    [Fact]
+    public async Task Reconnect_Catchup_Excludes_Exact_Boundary_Timestamp_And_Handles_Future_Timestamp()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_u1", "user1", "User 1", "hash");
+        var chat = new Conversation(ConversationType.Direct);
+        context.Users.Add(user);
+        context.Conversations.Add(chat);
+
+        var t1 = DateTime.UtcNow.AddMinutes(-5);
+        var t2 = DateTime.UtcNow.AddMinutes(-3);
+        context.Messages.AddRange(
+            new Message(chat.ConversationId, user.AccountId, "At T1", createdAtUtc: t1),
+            new Message(chat.ConversationId, user.AccountId, "At T2", createdAtUtc: t2));
+        await context.SaveChangesAsync(ct);
+
+        var service = new MessageService(new EfMessageRepository(context));
+
+        // A message with the exact same timestamp t2 must not be returned again
+        var afterT2 = await service.GetMessagesAsync(chat.ConversationId, limit: 50, afterUtc: t2, cancellationToken: ct);
+        Assert.Empty(afterT2);
+
+        // A request with a time in the future returns an empty list
+        var afterFuture = await service.GetMessagesAsync(chat.ConversationId, limit: 50, afterUtc: DateTime.UtcNow.AddHours(1), cancellationToken: ct);
+        Assert.Empty(afterFuture);
+    }
+
+    [Fact]
+    public async Task SaveMessageAsync_Preserves_Unicode_Emojis_Newlines_And_SqlLike_Payloads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_u1", "user1", "User 1", "hash");
+        var chat = new Conversation(ConversationType.Direct);
+        context.Users.Add(user);
+        context.Conversations.Add(chat);
+        await context.SaveChangesAsync(ct);
+
+        var service = new MessageService(new EfMessageRepository(context));
+        const string complexPayload = "Привіт 🚀👨‍👩‍👧‍👦\nРядок 2\r\n'; DROP TABLE Messages; -- {\"json\": true}";
+
+        var (saved, _) = await service.SaveMessageAsync(chat.ConversationId, user.AccountId, complexPayload, cancellationToken: ct);
+        var loaded = await service.GetMessagesAsync(chat.ConversationId, limit: 10, cancellationToken: ct);
+
+        Assert.Single(loaded);
+        Assert.Equal(complexPayload, loaded[0].Content);
+        Assert.Equal(saved.MessageId, loaded[0].MessageId);
+    }
+
+    [Fact]
+    public async Task NonExistent_MessageId_Throws_On_Edit_And_Delete()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var user = new User("acc_u1", "user1", "User 1", "hash");
+        var chat = new Conversation(ConversationType.Direct);
+        context.Users.Add(user);
+        context.Conversations.Add(chat);
+        await context.SaveChangesAsync(ct);
+
+        var service = new MessageService(new EfMessageRepository(context));
+        var missingMessageId = Guid.NewGuid();
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.EditMessageAsync(chat.ConversationId, missingMessageId, user.AccountId, "New text", cancellationToken: ct));
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.DeleteMessageAsync(chat.ConversationId, missingMessageId, user.AccountId, cancellationToken: ct));
+    }
+
+    [Fact]
+    public async Task GroupConversation_Saves_And_Retrieves_Chronological_History_From_Multiple_Members()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        var owner = new User("acc_grp_owner", "owner_usr", "Owner", "hash1");
+        var member1 = new User("acc_grp_m1", "member_one", "Member One", "hash2");
+        var member2 = new User("acc_grp_m2", "member_two", "Member Two", "hash3");
+        context.Users.AddRange(owner, member1, member2);
+
+        var group = new Conversation(ConversationType.Group, "Project Discussion");
+        context.Conversations.Add(group);
+        context.Members.AddRange(
+            new ConversationMember(group.ConversationId, owner.AccountId, MemberRole.Owner),
+            new ConversationMember(group.ConversationId, member1.AccountId, MemberRole.Member),
+            new ConversationMember(group.ConversationId, member2.AccountId, MemberRole.Member));
+        await context.SaveChangesAsync(ct);
+
+        var messageService = new MessageService(new EfMessageRepository(context));
+
+        var (m1, _) = await messageService.SaveMessageAsync(group.ConversationId, owner.AccountId, "Welcome!", clientMessageId: "grp-1", cancellationToken: ct);
+        var (m2, _) = await messageService.SaveMessageAsync(group.ConversationId, member1.AccountId, "Hi!", clientMessageId: "grp-2", cancellationToken: ct);
+        var (m3, _) = await messageService.SaveMessageAsync(group.ConversationId, member2.AccountId, "Hello!", clientMessageId: "grp-3", cancellationToken: ct);
+
+        var history = await messageService.GetMessagesAsync(group.ConversationId, limit: 50, cancellationToken: ct);
+
+        Assert.Equal(3, history.Count);
+        Assert.Equal(new[] { m1.MessageId, m2.MessageId, m3.MessageId }, history.Select(m => m.MessageId));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            messageService.EditMessageAsync(group.ConversationId, m1.MessageId, member1.AccountId, "Hacked", cancellationToken: ct));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            messageService.DeleteMessageAsync(group.ConversationId, m1.MessageId, member2.AccountId, cancellationToken: ct));
+    }
 }

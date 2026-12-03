@@ -93,4 +93,117 @@ public class UserSearchTests
         Assert.Empty(resultsSpaces);
         Assert.Empty(resultsAtOnly);
     }
+
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    [InlineData("%%__")]
+    public async Task SearchByUsernameAsync_Does_Not_Treat_Sql_Wildcards_As_MatchAll(string wildcardQuery)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        context.Users.AddRange(
+            new User("acc_1", "alice", "Alice", "hash1"),
+            new User("acc_2", "bobdev", "Bob", "hash2"));
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+        var results = await searchService.SearchAsync(wildcardQuery, limit: 10, ct);
+
+        Assert.Empty(results);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("@@@")]
+    [InlineData("   @   ")]
+    public async Task SearchByUsernameAsync_Handles_Null_And_Multiple_At_Prefixes(string? query)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        context.Users.Add(new User("acc_1", "charlie", "Charlie", "hash1"));
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+        var results = await searchService.SearchAsync(query!, limit: 10, ct);
+
+        Assert.Empty(results);
+    }
+
+    [Fact]
+    public async Task SearchByUsernameAsync_Trims_Spaces_Around_At_Prefix()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        context.Users.Add(new User("acc_1", "charlie", "Charlie", "hash1"));
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+        var results = await searchService.SearchAsync("   @CHARLIE   ", limit: 10, ct);
+
+        Assert.Single(results);
+        Assert.Equal("charlie", results[0].UserName);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task SearchByUsernameAsync_NonPositiveLimit_ReturnsEmptyOrThrows(int invalidLimit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        context.Users.Add(new User("acc_1", "alice", "Alice", "hash1"));
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+
+        try
+        {
+            var results = await searchService.SearchAsync("alice", limit: invalidLimit, ct);
+            Assert.Empty(results);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // A contract is also valid with a negative or zero limit
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(101)]
+    public async Task UsersController_Search_OutOfRangeLimit_DefaultsTo20(int outOfRangeLimit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        await using var _ = connection;
+        await using var __ = context;
+
+        for (int i = 1; i <= 25; i++)
+        {
+            context.Users.Add(new User($"acc_{i:D2}", $"dev_user_{i:D2}", $"Dev {i}", "hash"));
+        }
+        await context.SaveChangesAsync(ct);
+
+        var searchService = new SearchUsersService(new EfUserRepository(context));
+        var controller = new UChat.Server.Controllers.UsersController(searchService);
+
+        var actionResult = await controller.Search("dev_user", limit: outOfRangeLimit, ct);
+        var okResult = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(actionResult.Result);
+        var users = Assert.IsAssignableFrom<IReadOnlyList<UserSearchResult>>(okResult.Value);
+
+        Assert.Equal(20, users.Count);
+    }
 }

@@ -2,6 +2,10 @@
   <Folder Name="/uchat/">
     <Project Path="uchat/UChat.App/UChat.App.csproj" />
   </Folder>
+  <Folder Name="/uchat/tests/" />
+  <Folder Name="/uchat/tests/Uchat.App.Tests/">
+    <Project Path="uchat/tests/Uchat.App.Tests/UChat.App.Tests.csproj" />
+  </Folder>
   <Folder Name="/uchat_server/">
     <Project Path="uchat_server/UChat.Application/UChat.Application.csproj" />
     <Project Path="uchat_server/UChat.Domain/UChat.Domain.csproj" />

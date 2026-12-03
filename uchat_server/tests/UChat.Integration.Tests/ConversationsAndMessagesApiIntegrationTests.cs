@@ -226,4 +226,128 @@ public class ConversationsAndMessagesApiIntegrationTests
         Assert.NotNull(history);
         Assert.DoesNotContain(history, m => m.MessageId == msg.MessageId);
     }
+
+    [Fact]
+    public async Task CreateDirectConversation_Self_NonExistent_And_Duplicate_HandledCorrectly()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, tokenA) = await client.RegisterAndLoginAsync("dir_alice", "Alice", "Password123!", ct);
+        var (_, tokenB) = await client.RegisterAndLoginAsync("dir_bob", "Bob", "Password123!", ct);
+
+        using var clientA = factory.CreateAuthorizedClient(tokenA);
+        using var clientB = factory.CreateAuthorizedClient(tokenB);
+
+        // Chat with yourself -> 400
+        var selfResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("dir_alice"), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, selfResp.StatusCode);
+
+        // Non-existent user -> 404
+        var missingResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("no_such_user"), ct);
+        Assert.Equal(HttpStatusCode.NotFound, missingResp.StatusCode);
+
+        // Initial creation -> 201 Created
+        var firstResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("dir_bob"), ct);
+        Assert.Equal(HttpStatusCode.Created, firstResp.StatusCode);
+        var firstConv = await firstResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        // Reciprocal creation from Bob -> 200 OK with the same ConversationId
+        var reverseResp = await clientB.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("dir_alice"), ct);
+        Assert.Equal(HttpStatusCode.OK, reverseResp.StatusCode);
+        var reverseConv = await reverseResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        Assert.Equal(firstConv!.ConversationId, reverseConv!.ConversationId);
+    }
+
+    [Fact]
+    public async Task CreateGroupConversation_PersistsOwnerAndMembers_And_ValidatesInputs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (ownerId, tokenOwner) = await client.RegisterAndLoginAsync("grp_owner", "Owner", "Password123!", ct);
+        var (memberId, _) = await client.RegisterAndLoginAsync("grp_member", "Member", "Password123!", ct);
+
+        using var ownerClient = factory.CreateAuthorizedClient(tokenOwner);
+
+        // Invalid requests
+        var emptyTitleResp = await ownerClient.PostAsJsonAsync("/api/conversations/group", new CreateGroupRequest("   ", ["grp_member"]), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyTitleResp.StatusCode);
+
+        var unknownUserResp = await ownerClient.PostAsJsonAsync("/api/conversations/group", new CreateGroupRequest("Valid Group", ["ghost_user"]), ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknownUserResp.StatusCode);
+
+        // Valid group creation
+        var createResp = await ownerClient.PostAsJsonAsync("/api/conversations/group", new CreateGroupRequest("Integration Group", ["grp_member"]), ct);
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+
+        var group = await createResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+        Assert.NotNull(group);
+        Assert.Equal("Group", group.Type);
+        Assert.Equal("Owner", group.MyRole);
+
+        using var db = factory.CreateDbContext();
+        var members = await db.Members.Where(m => m.ConversationId == group.ConversationId).ToListAsync(ct);
+        Assert.Equal(2, members.Count);
+        Assert.Equal(MemberRole.Owner, members.Single(m => m.AccountId == ownerId).Role);
+        Assert.Equal(MemberRole.Member, members.Single(m => m.AccountId == memberId).Role);
+    }
+
+    [Fact]
+    public async Task MessagesApi_Validation_DeletedEdit_CrossConversationIdor_And_Pagination()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new UChatWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        var (_, tokenA) = await client.RegisterAndLoginAsync("edge_alice", "Alice", "Password123!", ct);
+        await client.RegisterAndLoginAsync("edge_bob", "Bob", "Password123!", ct);
+        await client.RegisterAndLoginAsync("edge_charlie", "Charlie", "Password123!", ct);
+
+        using var clientA = factory.CreateAuthorizedClient(tokenA);
+
+        var conv1Resp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("edge_bob"), ct);
+        var conv1 = await conv1Resp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        var conv2Resp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("edge_charlie"), ct);
+        var conv2 = await conv2Resp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
+
+        // Empty or excessively long (> 4000) message -> 400 BadRequest
+        var emptyMsgResp = await clientA.PostAsJsonAsync($"/api/conversations/{conv1!.ConversationId}/messages", new SendMessageRequest("   "), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, emptyMsgResp.StatusCode);
+
+        var tooLongMsgResp = await clientA.PostAsJsonAsync($"/api/conversations/{conv1.ConversationId}/messages", new SendMessageRequest(new string('A', 4001)), ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLongMsgResp.StatusCode);
+
+        // Sending 3 messages and verifying pagination with limit=2
+        var m1 = await (await clientA.PostAsJsonAsync($"/api/conversations/{conv1.ConversationId}/messages", new SendMessageRequest("Msg 1"), ct))
+            .Content.ReadFromJsonAsync<MessageResponse>(JsonOptions, ct);
+        await clientA.PostAsJsonAsync($"/api/conversations/{conv1.ConversationId}/messages", new SendMessageRequest("Msg 2"), ct);
+        await clientA.PostAsJsonAsync($"/api/conversations/{conv1.ConversationId}/messages", new SendMessageRequest("Msg 3"), ct);
+
+        var pagedResp = await clientA.GetAsync($"/api/conversations/{conv1.ConversationId}/messages?limit=2", ct);
+        Assert.Equal(HttpStatusCode.OK, pagedResp.StatusCode);
+        var paged = await pagedResp.Content.ReadFromJsonAsync<IReadOnlyList<MessageResponse>>(JsonOptions, ct);
+        Assert.Equal(2, paged!.Count);
+
+        // IDOR between chats: attempting to edit a message from conv1 via the URL of conv2
+        var crossChatEdit = await clientA.PutAsJsonAsync(
+            $"/api/conversations/{conv2!.ConversationId}/messages/{m1!.MessageId}",
+            new EditMessageRequest("Cross chat tamper"),
+            ct);
+        Assert.False(crossChatEdit.IsSuccessStatusCode);
+
+        // Deleting a message and attempting to edit it subsequently
+        var delResp = await clientA.DeleteAsync($"/api/conversations/{conv1.ConversationId}/messages/{m1.MessageId}", ct);
+        Assert.Equal(HttpStatusCode.NoContent, delResp.StatusCode);
+
+        var editDeletedResp = await clientA.PutAsJsonAsync(
+            $"/api/conversations/{conv1.ConversationId}/messages/{m1.MessageId}",
+            new EditMessageRequest("Edit after delete"),
+            ct);
+        Assert.False(editDeletedResp.IsSuccessStatusCode);
+    }
 }
