@@ -91,5 +91,35 @@
             <Setter Property="BorderThickness" Value="1.5"/>
             <Setter Property="BoxShadow" Value="0 0 12 1 #40A855F7"/>
         </Style>
+
+        <!-- Section card -->
+        <Style Selector="Border.ProfileSection">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="24"/>
+            <Setter Property="Padding" Value="20"/>
+        </Style>
+
+        <!-- Choice chip (Mascot color, Hat, Banner) -->
+        <Style Selector="Button.ChoiceChip">
+            <Setter Property="Background" Value="{DynamicResource FieldBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.ChoiceChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#251B3D"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.ChoiceChip.selected">
+            <Setter Property="Background" Value="{DynamicResource SelectedChatGradientBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
     </Application.Styles>
 </Application>

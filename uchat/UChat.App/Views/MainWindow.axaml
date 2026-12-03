@@ -140,7 +140,7 @@
             <Setter Property="Background" Value="{DynamicResource SidebarCardBrush}"/>
         </Style>
         <Style Selector="ListBoxItem:pointerover Border.ChatCard">
-            <Setter Property="Background" Value="#2A1F47"/>
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         </Style>
         <Style Selector="ListBoxItem:selected Border.ChatCard">
             <Setter Property="Background" Value="{DynamicResource SelectedChatGradientBrush}"/>
@@ -199,6 +199,37 @@
         <Style Selector="Button.LoadOlderBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
             <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- Secondary pill button -->
+        <Style Selector="Button.SubtlePill">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="22"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.SubtlePill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#36285A"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- Accent color circle button -->
+        <Style Selector="Button.SwatchBtn">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="CornerRadius" Value="17"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.SwatchBtn.selected">
+            <Setter Property="BorderBrush" Value="White"/>
         </Style>
     </Window.Styles>
 
@@ -328,7 +359,9 @@
                                   Data="M 16 1.5 A 3.5 3.5 0 1 0 16 8.5 A 3.5 3.5 0 1 0 16 1.5 M 13 10 C 15 9.2 17.5 9.2 20 10.2 C 21.8 11 22.8 12.5 23 14 M 8 7.5 A 3.5 3.5 0 1 0 8 14.5 A 3.5 3.5 0 1 0 8 7.5 M 12 22 H 4 C 2 22 1 20 1.8 18 C 2.8 15.5 5.2 14 8 14 C 10.8 14 13.2 15.5 14.2 18 M 18 15 V 22 M 14.5 18.5 H 21.5" />
                         </Viewbox>
                     </Button>
-                    <Button Classes="RailAction" Background="#10FFFFFF"
+                    <Button Classes="RailAction"
+                            Background="{DynamicResource CardBrush}"
+                            Foreground="{DynamicResource TextBrush}"
                             Command="{Binding OpenSettingsDialogCommand}"
                             ToolTip.Tip="Settings">
                         <PathIcon Width="18" Height="18"
@@ -401,7 +434,7 @@
                                ZIndex="5"
                                IsHitTestVisible="False"
                                RenderTransformOrigin="50%,50%"
-                               Foreground="White"
+                               Foreground="{DynamicResource TextBrush}"
                                FontSize="25"
                                FontWeight="SemiBold" />
 
@@ -434,8 +467,8 @@
                                      x:Name="SearchInput"
                                      FocusAdorner="{x:Null}"
                                      Background="Transparent"
-                                     Foreground="White"
-                                     PlaceholderForeground="#8F82B3"
+                                     Foreground="{DynamicResource TextBrush}"
+                                     PlaceholderForeground="{DynamicResource MutedTextBrush}"
                                      BorderThickness="0"
                                      Padding="0,8"
                                      VerticalContentAlignment="Center"
@@ -565,8 +598,8 @@
                             <TextBox Background="Transparent"
                                      x:Name="NewChatInput"
                                      FocusAdorner="{x:Null}"
-                                     Foreground="White"
-                                     PlaceholderForeground="#8F82B3"
+                                     Foreground="{DynamicResource TextBrush}"
+                                     PlaceholderForeground="{DynamicResource MutedTextBrush}"
                                      BorderThickness="0"
                                      Padding="0,8"
                                      VerticalContentAlignment="Center"
@@ -638,14 +671,14 @@
                                                    Text="{Binding DisplayName}"
                                                    VerticalAlignment="Bottom"
                                                    FontWeight="SemiBold"
-                                                   Foreground="White"
+                                                   Foreground="{DynamicResource TextBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Classes="ChatSub"
                                                    Grid.Row="1" Grid.Column="1"
                                                    Text="{Binding Subtitle}"
                                                    Margin="0,2,0,0"
                                                    FontSize="12"
-                                                   Foreground="#8F82B3"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </Border>
@@ -847,13 +880,13 @@
 
                         <!-- Status indicator under input field -->
                         <Border Grid.Row="3"
-                                Margin="25,0,25,-6"
+                                Margin="25,0,25,-3"
                                 HorizontalAlignment="Left"
                                 CornerRadius="16"
                                 Padding="14,6">
                             <StackPanel Orientation="Horizontal" Spacing="3">
                                 <Border Width="8" Height="8"
-                                        Margin="0,0,0,0.7"
+                                        Margin="0,0,0,-0.1"
                                         CornerRadius="4"
                                         Background="LightSlateGray"
                                         VerticalAlignment="Center" />
@@ -1023,98 +1056,224 @@
 
         </Border>
 
-        <!-- Settings / Mascot Customization dialog overlay -->
+        <!-- Settings / Customization dialog overlay -->
         <Border Grid.Row="1"
                 ZIndex="101"
                 Background="#B0000000"
                 IsVisible="{Binding IsSettingsDialogOpen}">
 
-            <Border Width="440"
-                    MaxHeight="540"
+            <Border Width="560"
+                    MaxHeight="600"
+                    Margin="20"
                     Padding="24"
                     CornerRadius="24"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Background="{DynamicResource CardBrush}"
+                    Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushMagic}"
                     BorderThickness="1">
 
-                <StackPanel Spacing="18">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
 
                     <!-- Header -->
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="2">
                             <TextBlock Text="Settings"
                                        FontSize="22"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" />
-                            <TextBlock Text="Customize appearance and mascot"
+                            <TextBlock Text="Customize appearance, theme and mascot"
                                        FontSize="12"
                                        Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
                         <Button Grid.Column="1"
                                 Content="✕"
                                 Classes="CaptionBtn"
+                                IsEnabled="{Binding CanSaveSettings}"
                                 Command="{Binding CloseSettingsDialogCommand}" />
                     </Grid>
 
-                    <!-- Section: Theme Selection (Stub) -->
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Theme"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextBrush}" />
+                    <!-- Scrollable Customization Sections -->
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Padding="0,0,6,0">
+                        <StackPanel Spacing="14">
 
-                        <ComboBox HorizontalAlignment="Stretch"
-                                  SelectedIndex="{Binding SelectedThemeIndex}">
-                            <ComboBoxItem Content="🔮 Dark Magic (Active)" />
-                            <ComboBoxItem Content="🌌 Midnight Blue (Coming Soon)" IsEnabled="False" />
-                            <ComboBoxItem Content="⚡ Cyber Neon (Coming Soon)" IsEnabled="False" />
-                            <ComboBoxItem Content="🌸 Sakura Dream (Coming Soon)" IsEnabled="False" />
-                        </ComboBox>
+                            <!-- 1. Visual Customization (Accent, Theme) -->
+                            <Border Classes="ProfileSection">
+                                <StackPanel Spacing="14">
+                                    <TextBlock Text="Theme &amp; Accent Customization"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextBrush}" />
+
+                                    <!-- Accent Color -->
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Accent Color"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Button Classes="SwatchBtn"
+                                                    Classes.selected="{Binding IsAccentPurple}"
+                                                    Background="#7C3AED"
+                                                    ToolTip.Tip="Magic Purple"
+                                                    Command="{Binding SelectAccentColorCommand}"
+                                                    CommandParameter="#7C3AED" />
+                                            <Button Classes="SwatchBtn"
+                                                    Classes.selected="{Binding IsAccentPink}"
+                                                    Background="#EC4899"
+                                                    ToolTip.Tip="Neon Pink"
+                                                    Command="{Binding SelectAccentColorCommand}"
+                                                    CommandParameter="#EC4899" />
+                                            <Button Classes="SwatchBtn"
+                                                    Classes.selected="{Binding IsAccentBlue}"
+                                                    Background="#3B82F6"
+                                                    ToolTip.Tip="Cyber Blue"
+                                                    Command="{Binding SelectAccentColorCommand}"
+                                                    CommandParameter="#3B82F6" />
+                                            <Button Classes="SwatchBtn"
+                                                    Classes.selected="{Binding IsAccentEmerald}"
+                                                    Background="#10B981"
+                                                    ToolTip.Tip="Emerald Mint"
+                                                    Command="{Binding SelectAccentColorCommand}"
+                                                    CommandParameter="#10B981" />
+                                            <Button Classes="SwatchBtn"
+                                                    Classes.selected="{Binding IsAccentAmber}"
+                                                    Background="#F59E0B"
+                                                    ToolTip.Tip="Solar Amber"
+                                                    Command="{Binding SelectAccentColorCommand}"
+                                                    CommandParameter="#F59E0B" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- Theme preset -->
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Theme"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                        <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedThemeIndex}">
+                                            <ComboBoxItem Content="🔮 Dark Magic" />
+                                            <ComboBoxItem Content="🌌 Midnight Blue" />
+                                            <ComboBoxItem Content="⚡ Cyber Neon" />
+                                            <ComboBoxItem Content="🌸 Sakura Dream" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 2. Mascot Customization -->
+                            <Border Classes="ProfileSection">
+                                <StackPanel Spacing="14">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Mascot Customization"
+                                                   FontSize="16"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Text="Changes preview live on your sidebar mascot"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Mascot Color"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                        <WrapPanel Orientation="Horizontal">
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsMascotBlue}"
+                                                    Content="🩵 Light Blue"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotColorCommand}"
+                                                    CommandParameter="Blue" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsMascotPurple}"
+                                                    Content="💜 Purple"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotColorCommand}"
+                                                    CommandParameter="Purple" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsMascotPink}"
+                                                    Content="🌸 Pink"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotColorCommand}"
+                                                    CommandParameter="Pink" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsMascotGreen}"
+                                                    Content="💚 Green"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotColorCommand}"
+                                                    CommandParameter="Green" />
+                                        </WrapPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Mascot Hat"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                        <WrapPanel Orientation="Horizontal">
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsHatNone}"
+                                                    Content="🚫 No Hat"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotHatCommand}"
+                                                    CommandParameter="None" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsHatWitch}"
+                                                    Content="🧙‍♀️ Witch Hat"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotHatCommand}"
+                                                    CommandParameter="Witch" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsHatLuffy}"
+                                                    Content="👒 Luffy Hat"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotHatCommand}"
+                                                    CommandParameter="Luffy" />
+                                            <Button Classes="ChoiceChip"
+                                                    Classes.selected="{Binding IsHatChristmas}"
+                                                    Content="🎅 Christmas Hat"
+                                                    Margin="0,0,8,8"
+                                                    Command="{Binding SelectMascotHatCommand}"
+                                                    CommandParameter="Christmas" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Footer -->
+                    <StackPanel Grid.Row="2" Spacing="10">
+                        <TextBlock Text="{Binding SettingsError}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasSettingsError}" />
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button Grid.Column="0"
+                                    Classes="SubtlePill"
+                                    Content="Cancel"
+                                    Height="40"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding CanSaveSettings}"
+                                    Command="{Binding CloseSettingsDialogCommand}" />
+                            <Button Grid.Column="1"
+                                    Classes="Primary"
+                                    Content="Save Changes"
+                                    Height="40"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding CanSaveSettings}"
+                                    Command="{Binding SaveSettingsCommand}" />
+                        </Grid>
                     </StackPanel>
 
-                    <!-- Section: Mascot Color -->
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Mascot Color"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextBrush}" />
-
-                        <ComboBox HorizontalAlignment="Stretch"
-                                  SelectedIndex="{Binding SelectedMascotColorIndex}">
-                            <ComboBoxItem Content="🌸 Pink" />
-                            <ComboBoxItem Content="💜 Purple" />
-                            <ComboBoxItem Content="💚 Green" />
-                            <ComboBoxItem Content="🩵 Light Blue" />
-                        </ComboBox>
-                    </StackPanel>
-
-                    <!-- Section: Headwear / Hat -->
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Mascot Hat"
-                                   FontSize="14"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextBrush}" />
-
-                        <ComboBox HorizontalAlignment="Stretch"
-                                  SelectedIndex="{Binding SelectedMascotHatIndex}">
-                            <ComboBoxItem Content="🧙‍♀️ Witch Hat" />
-                            <ComboBoxItem Content="👒 Luffy Straw Hat" />
-                            <ComboBoxItem Content="🎅 Christmas Hat" />
-                            <ComboBoxItem Content="🚫 No Hat" />
-                        </ComboBox>
-                    </StackPanel>
-
-                    <!-- Close / Done button -->
-                    <Button Classes="Primary"
-                            Content="Done"
-                            Height="40"
-                            HorizontalAlignment="Stretch"
-                            Command="{Binding CloseSettingsDialogCommand}"
-                            Margin="0,8,0,0" />
-
-                </StackPanel>
+                </Grid>
             </Border>
         </Border>
     </Grid>

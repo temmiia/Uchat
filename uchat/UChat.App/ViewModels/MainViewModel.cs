@@ -172,9 +172,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveProfile))]
+    [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     private bool isSavingProfile;
 
     public bool CanSaveProfile => !IsSavingProfile && !string.IsNullOrWhiteSpace(ProfileDisplayName);
+    public bool CanSaveSettings => !IsSavingProfile;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProfileFeedbackMessage))]
@@ -203,7 +206,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         : (ViewedUserProfile?.DisplayName ?? "User Profile");
 
     public string ProfileTabSubtitle => IsViewingOwnProfile
-        ? "Customize your appearance, bio & mascot"
+        ? "Customize your profile & bio"
         : "Member profile";
 
     public string ActiveProfileDisplayName => IsViewingOwnProfile
@@ -379,6 +382,17 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool isSettingsDialogOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSettingsError))]
+    private string? settingsError;
+
+    public bool HasSettingsError => !string.IsNullOrWhiteSpace(SettingsError);
+
+    private string _settingsSnapshotAccentColor = "#7C3AED";
+    private int _settingsSnapshotThemeIndex;
+    private string _settingsSnapshotMascotColor = "Blue";
+    private string _settingsSnapshotMascotHat = "None";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsMascotPink))]
     [NotifyPropertyChangedFor(nameof(IsMascotPurple))]
     [NotifyPropertyChangedFor(nameof(IsMascotGreen))]
@@ -403,12 +417,6 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public bool IsHatLuffy => SelectedMascotHat == "Luffy";
     public bool IsHatChristmas => SelectedMascotHat == "Christmas";
     public bool IsHatNone => SelectedMascotHat == "None";
-
-    [ObservableProperty]
-    private int selectedMascotColorIndex = 3;
-
-    [ObservableProperty]
-    private int selectedMascotHatIndex = 3;
 
     [ObservableProperty]
     private int selectedThemeIndex;
@@ -644,13 +652,55 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenSettingsDialog()
     {
+        SettingsError = null;
+        _settingsSnapshotAccentColor = SelectedAccentColor;
+        _settingsSnapshotThemeIndex = SelectedThemeIndex;
+        _settingsSnapshotMascotColor = SelectedMascotColor;
+        _settingsSnapshotMascotHat = SelectedMascotHat;
+
+        if (string.IsNullOrEmpty(CurrentUsername))
+        {
+            _ = LoadUserProfileAsync();
+        }
+
         IsSettingsDialogOpen = true;
     }
 
     [RelayCommand]
     private void CloseSettingsDialog()
     {
+        if (IsSavingProfile)
+            return;
+
+        SelectedThemeIndex = _settingsSnapshotThemeIndex;
+        SelectedAccentColor = _settingsSnapshotAccentColor;
+        ApplyAccentColor(_settingsSnapshotAccentColor);
+        SelectedMascotColor = _settingsSnapshotMascotColor;
+        SelectedMascotHat = _settingsSnapshotMascotHat;
+        SettingsError = null;
+
         IsSettingsDialogOpen = false;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
+    private async Task SaveSettingsAsync()
+    {
+        if (IsSavingProfile)
+            return;
+
+        SettingsError = null;
+
+        if (string.IsNullOrWhiteSpace(ProfileDisplayName))
+        {
+            IsSettingsDialogOpen = false;
+            return;
+        }
+
+        var saved = await PersistProfileAsync(showProfileFeedback: false);
+        if (saved)
+        {
+            IsSettingsDialogOpen = false;
+        }
     }
 
     // ============ PROFILE TAB COMMANDS ============
@@ -742,30 +792,43 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private async Task SaveProfileAsync()
     {
+        await PersistProfileAsync(showProfileFeedback: true);
+    }
+
+    private async Task<bool> PersistProfileAsync(bool showProfileFeedback)
+    {
         if (IsSavingProfile)
-            return;
+            return false;
 
         var trimmedName = ProfileDisplayName.Trim();
         if (string.IsNullOrWhiteSpace(trimmedName) || trimmedName.Length > 64)
         {
-            IsProfileSaveError = true;
-            ProfileSaveStatus = "Display name must be between 1 and 64 characters.";
-            return;
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = true;
+                ProfileSaveStatus = "Display name must be between 1 and 64 characters.";
+            }
+            else
+            {
+                SettingsError = "Display name must be between 1 and 64 characters.";
+            }
+            return false;
         }
 
         IsSavingProfile = true;
-        IsProfileSaveError = false;
-        ProfileSaveStatus = "Saving changes...";
+        if (showProfileFeedback)
+        {
+            IsProfileSaveError = false;
+            ProfileSaveStatus = "Saving changes...";
+        }
+        else
+        {
+            SettingsError = null;
+        }
 
         try
         {
-            var themeName = SelectedThemeIndex switch
-            {
-                1 => "Midnight Blue",
-                2 => "Cyber Neon",
-                3 => "Sakura Dream",
-                _ => "Dark Magic"
-            };
+            var themeName = ThemeService.All[Math.Clamp(SelectedThemeIndex, 0, ThemeService.All.Count - 1)].Name;
 
             var customPreferences = new Dictionary<string, string?>
             {
@@ -787,13 +850,27 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             var updated = await _usersApi.UpdateProfileAsync(request);
             ApplyProfileModel(updated);
 
-            IsProfileSaveError = false;
-            ProfileSaveStatus = "Profile saved!";
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = false;
+                ProfileSaveStatus = "Profile saved!";
+            }
+
+            return true;
         }
         catch (Exception ex)
         {
-            IsProfileSaveError = true;
-            ProfileSaveStatus = $"Save failed: {ex.Message}";
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = true;
+                ProfileSaveStatus = $"Save failed: {ex.Message}";
+            }
+            else
+            {
+                SettingsError = $"Save failed: {ex.Message}";
+            }
+
+            return false;
         }
         finally
         {
@@ -891,19 +968,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(profile.MascotHat))
             SelectMascotHat(profile.MascotHat);
 
+        // Сначала тема, потом акцент поверх неё (иначе тема затрёт сохранённый акцент)
+        SelectedThemeIndex = ThemeService.IndexOf(profile.Theme);
+
         if (!string.IsNullOrWhiteSpace(profile.AccentColor))
         {
             SelectedAccentColor = profile.AccentColor;
             ApplyAccentColor(profile.AccentColor);
         }
-
-        SelectedThemeIndex = profile.Theme switch
-        {
-            "Midnight Blue" => 1,
-            "Cyber Neon" => 2,
-            "Sakura Dream" => 3,
-            _ => 0
-        };
 
         if (profile.CustomPreferences != null)
         {
@@ -949,52 +1021,18 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
     }
 
-    partial void OnSelectedMascotColorIndexChanged(int value)
-    {
-        SelectedMascotColor = value switch
-        {
-            1 => "Purple",
-            2 => "Green",
-            3 => "Blue",
-            _ => "Pink"
-        };
-    }
-
-    partial void OnSelectedMascotHatIndexChanged(int value)
-    {
-        SelectedMascotHat = value switch
-        {
-            1 => "Luffy",
-            2 => "Christmas",
-            3 => "None",
-            _ => "Witch"
-        };
-    }
-
     [RelayCommand]
     private void SelectMascotColor(string color)
     {
         SelectedMascotColor = color;
-        SelectedMascotColorIndex = color switch
-        {
-            "Purple" => 1,
-            "Green" => 2,
-            "Blue" => 3,
-            _ => 0
-        };
     }
 
     [RelayCommand]
     private void SelectMascotHat(string hat)
     {
-        SelectedMascotHat = hat;
-        SelectedMascotHatIndex = hat switch
-        {
-            "Luffy" => 1,
-            "Christmas" or "Santa" => 2,
-            "None" => 3,
-            _ => 0
-        };
+        SelectedMascotHat = string.Equals(hat, "Santa", StringComparison.OrdinalIgnoreCase)
+            ? "Christmas"
+            : hat;
     }
 
     [RelayCommand]
@@ -1092,7 +1130,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             IsCreatingGroup = false;
         }
     }
+    partial void OnSelectedThemeIndexChanged(int value)
+    {
+        if (value < 0 || value >= ThemeService.All.Count)
+            return;
 
+        var theme = ThemeService.All[value];
+        ThemeService.Apply(theme.Name);
+
+        SelectedAccentColor = theme.Accent;
+    }
     partial void OnSelectedConversationChanged(ChatConversation? value)
     {
         if (value is not null && IsProfileTabOpen)
