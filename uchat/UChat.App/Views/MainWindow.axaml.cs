@@ -115,6 +115,14 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void OnChatCardTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && vm.IsProfileTabOpen)
+        {
+            vm.CloseProfileTabCommand.Execute(null);
+        }
+    }
+
     private void OnInputGotFocus(object? sender, RoutedEventArgs e)
     {
         SetInputFrameFocus(sender, true);

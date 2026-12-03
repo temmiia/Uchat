@@ -49,6 +49,43 @@ public sealed class UsersApiClient
             cancellationToken);
     }
 
+    public async Task<UserProfileModel?> GetUserProfileAsync(
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        var clean = username.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(clean))
+            return null;
+
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            $"api/users/{Uri.EscapeDataString(clean)}");
+
+        using var response = await Http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<UserProfileModel>(
+            JsonOptions,
+            cancellationToken);
+    }
+
+    public async Task<UserProfileModel> UpdateProfileAsync(
+        UpdateProfileRequestModel payload,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = CreateRequest(HttpMethod.Put, "api/users/profile");
+        request.Content = JsonContent.Create(payload, options: JsonOptions);
+
+        using var response = await Http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response);
+
+        return await response.Content.ReadFromJsonAsync<UserProfileModel>(
+            JsonOptions,
+            cancellationToken)
+            ?? throw new InvalidOperationException("Failed to read updated profile response.");
+    }
+
     public async Task<UserProfileModel> UploadAvatarAsync(
         Stream stream,
         string fileName,

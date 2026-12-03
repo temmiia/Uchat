@@ -1,0 +1,567 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UChat.App.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="620" d:DesignHeight="650"
+             x:Class="UChat.App.Views.ProfileView"
+             x:DataType="vm:MainViewModel">
+
+    <UserControl.Styles>
+        <!-- Back / secondary pill button -->
+        <Style Selector="Button.SubtlePill">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.SubtlePill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#36285A"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- Choice chip (Mascot color, Hat, Banner) -->
+        <Style Selector="Button.ChoiceChip">
+            <Setter Property="Background" Value="{DynamicResource FieldBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.ChoiceChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#251B3D"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.ChoiceChip.selected">
+            <Setter Property="Background" Value="{DynamicResource SelectedChatGradientBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource NeonBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- Accent color circle button -->
+        <Style Selector="Button.SwatchBtn">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="CornerRadius" Value="17"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+        <Style Selector="Button.SwatchBtn.selected">
+            <Setter Property="BorderBrush" Value="White"/>
+        </Style>
+
+        <!-- Section card -->
+        <Style Selector="Border.ProfileSection">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="24"/>
+            <Setter Property="Padding" Value="20"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Top Tab Navigation Header -->
+        <Border Grid.Row="0"
+                Margin="15,23,15,12"
+                Background="{DynamicResource CardBrush}"
+                CornerRadius="24"
+                Padding="18,14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <Button Classes="SubtlePill"
+                        Content="← Back to Chat"
+                        Command="{Binding CloseProfileTabCommand}" />
+
+                <StackPanel Grid.Column="1"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding ProfileTabTitle}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding ProfileTabSubtitle}"
+                               FontSize="11"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Classes="Primary"
+                        Content="Save Changes"
+                        Height="36"
+                        Padding="18,0"
+                        IsVisible="{Binding IsViewingOwnProfile}"
+                        IsEnabled="{Binding CanSaveProfile}"
+                        Command="{Binding SaveProfileCommand}" />
+            </Grid>
+        </Border>
+
+        <!-- Scrollable Profile Body -->
+        <ScrollViewer Grid.Row="1"
+                      Padding="18,4,18,20"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14">
+
+                <!-- Loading indicator when opening another user's profile -->
+                <ProgressBar IsIndeterminate="True"
+                             IsVisible="{Binding IsLoadingViewedProfile}"
+                             Foreground="{DynamicResource NeonBrush}" />
+
+                <!-- ============ HERO BANNER & AVATAR CARD ============ -->
+                <Border Background="{DynamicResource CardBrush}"
+                        BorderBrush="{DynamicResource BorderBrushMagic}"
+                        BorderThickness="1"
+                        CornerRadius="26"
+                        ClipToBounds="True">
+                    <StackPanel>
+                        <!-- Customizable Cover Banner -->
+                        <Border Height="110"
+                                Background="{Binding ActiveProfileBannerBrush}">
+                            <Grid Margin="18,12">
+                                <!-- Mascot badge preview in corner -->
+                                <Border HorizontalAlignment="Right"
+                                        VerticalAlignment="Top"
+                                        Background="#550D0817"
+                                        CornerRadius="14"
+                                        Padding="10,5">
+                                    <TextBlock Text="{Binding ActiveProfileMascotBadge}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- Avatar + Identity row -->
+                        <Grid Margin="22,-44,22,20"
+                              ColumnDefinitions="Auto,*,Auto"
+                              ColumnSpacing="16">
+
+                            <!-- Avatar with online ring -->
+                            <Grid Width="92" Height="92" VerticalAlignment="Top">
+                                <Border Width="92" Height="92"
+                                        CornerRadius="46"
+                                        BorderBrush="{DynamicResource CardBrush}"
+                                        BorderThickness="4"
+                                        Background="{DynamicResource AccentGradientBrush}"
+                                        ClipToBounds="True">
+                                    <Image Source="{Binding ActiveProfileAvatar}"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                </Border>
+                                <Border Width="18" Height="18"
+                                        CornerRadius="9"
+                                        Background="{Binding ActiveProfilePresenceBrush}"
+                                        BorderBrush="{DynamicResource CardBrush}"
+                                        BorderThickness="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Bottom"
+                                        Margin="0,0,2,2" />
+                            </Grid>
+
+                            <!-- Display Name, @Username, Status -->
+                            <StackPanel Grid.Column="1"
+                                        Margin="0,48,0,0"
+                                        Spacing="3">
+                                <TextBlock Text="{Binding ActiveProfileDisplayName}"
+                                           FontSize="20"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding ActiveProfileUsername, StringFormat='@{0}'}"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource NeonBrush}"
+                                               FontWeight="SemiBold" />
+                                    <TextBlock Text="•"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               IsVisible="{Binding HasActiveProfilePronouns}" />
+                                    <TextBlock Text="{Binding ActiveProfilePronouns}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MutedTextBrush}"
+                                               IsVisible="{Binding HasActiveProfilePronouns}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ActiveProfileStatusMessage}"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Opacity="0.9"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"
+                                           IsVisible="{Binding HasActiveProfileStatusMessage}" />
+                            </StackPanel>
+
+                            <!-- Change Avatar button (Own profile only) -->
+                            <StackPanel Grid.Column="2"
+                                        Margin="0,50,0,0"
+                                        Spacing="4"
+                                        HorizontalAlignment="Right"
+                                        IsVisible="{Binding IsViewingOwnProfile}">
+                                <Button Classes="SubtlePill"
+                                        Content="Change Avatar"
+                                        IsEnabled="{Binding CanUploadAvatar}"
+                                        Command="{Binding ChangeAvatarCommand}" />
+                                <TextBlock Text="PNG, JPG, GIF, WEBP ≤ 5MB"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Upload / Save Status Banner -->
+                        <Border Margin="20,0,20,16"
+                                Padding="14,10"
+                                CornerRadius="14"
+                                Background="{DynamicResource FieldBrush}"
+                                BorderBrush="{DynamicResource BorderBrushMagic}"
+                                BorderThickness="1"
+                                IsVisible="{Binding HasProfileFeedbackMessage}">
+                            <TextBlock Text="{Binding ProfileFeedbackMessage}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding ProfileFeedbackBrush}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- ============ READ-ONLY BIO & DETAILS (OTHER USER VIEW) ============ -->
+                <Border Classes="ProfileSection"
+                        IsVisible="{Binding IsViewingOtherProfile}">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="ABOUT ME"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                            <TextBlock Text="{Binding ViewedProfileBioDisplay}"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Rectangle Height="1" Fill="{DynamicResource BorderBrushMagic}" Opacity="0.6" />
+
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="12">
+                            <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                <TextBlock Text="MEMBER SINCE"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Text="{Binding ActiveProfileMemberSince}"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource TextBrush}" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2"
+                                        IsVisible="{Binding HasActiveProfileLocation}">
+                                <TextBlock Text="LOCATION / LINK"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Text="{Binding ActiveProfileLocation}"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource NeonBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- ============ EDITABLE SECTIONS (OWN PROFILE ONLY) ============ -->
+                <StackPanel Spacing="14" IsVisible="{Binding IsViewingOwnProfile}">
+
+                    <!-- 1. Identity & Bio -->
+                    <Border Classes="ProfileSection">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Profile Information"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Display Name"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBox Classes="Pill"
+                                         MaxLength="64"
+                                         PlaceholderText="Your display name"
+                                         Text="{Binding ProfileDisplayName, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Status Message"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBox Classes="Pill"
+                                         MaxLength="128"
+                                         PlaceholderText="What's on your mind? (e.g. Coding UChat ✨)"
+                                         Text="{Binding ProfileStatusMessage, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Bio"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding ProfileBioLengthText}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                </Grid>
+                                <TextBox Classes="Pill"
+                                         MaxLength="256"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         MinHeight="76"
+                                         PlaceholderText="Tell others a bit about yourself..."
+                                         Text="{Binding ProfileBio, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="6">
+                                    <TextBlock Text="Pronouns"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                    <TextBox Classes="Pill"
+                                             MaxLength="32"
+                                             PlaceholderText="e.g. she/her"
+                                             Text="{Binding ProfilePronouns, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Spacing="6">
+                                    <TextBlock Text="Location or Link"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                    <TextBox Classes="Pill"
+                                             MaxLength="100"
+                                             PlaceholderText="e.g. Kharkiv / github.com/..."
+                                             Text="{Binding ProfileLocation, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Visual Customization (Banner, Accent, Theme) -->
+                    <Border Classes="ProfileSection">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Profile &amp; Theme Customization"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+
+                            <!-- Banner style -->
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Profile Banner"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsBannerPurple}"
+                                            Content="🔮 Mystic Purple"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectProfileBannerCommand}"
+                                            CommandParameter="Purple" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsBannerSunset}"
+                                            Content="🌅 Neon Sunset"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectProfileBannerCommand}"
+                                            CommandParameter="Sunset" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsBannerOcean}"
+                                            Content="🌊 Deep Ocean"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectProfileBannerCommand}"
+                                            CommandParameter="Ocean" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsBannerEmerald}"
+                                            Content="🌿 Aurora Green"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectProfileBannerCommand}"
+                                            CommandParameter="Emerald" />
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <!-- Accent Color -->
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Accent Color"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button Classes="SwatchBtn"
+                                            Classes.selected="{Binding IsAccentPurple}"
+                                            Background="#7C3AED"
+                                            ToolTip.Tip="Magic Purple"
+                                            Command="{Binding SelectAccentColorCommand}"
+                                            CommandParameter="#7C3AED" />
+                                    <Button Classes="SwatchBtn"
+                                            Classes.selected="{Binding IsAccentPink}"
+                                            Background="#EC4899"
+                                            ToolTip.Tip="Neon Pink"
+                                            Command="{Binding SelectAccentColorCommand}"
+                                            CommandParameter="#EC4899" />
+                                    <Button Classes="SwatchBtn"
+                                            Classes.selected="{Binding IsAccentBlue}"
+                                            Background="#3B82F6"
+                                            ToolTip.Tip="Cyber Blue"
+                                            Command="{Binding SelectAccentColorCommand}"
+                                            CommandParameter="#3B82F6" />
+                                    <Button Classes="SwatchBtn"
+                                            Classes.selected="{Binding IsAccentEmerald}"
+                                            Background="#10B981"
+                                            ToolTip.Tip="Emerald Mint"
+                                            Command="{Binding SelectAccentColorCommand}"
+                                            CommandParameter="#10B981" />
+                                    <Button Classes="SwatchBtn"
+                                            Classes.selected="{Binding IsAccentAmber}"
+                                            Background="#F59E0B"
+                                            ToolTip.Tip="Solar Amber"
+                                            Command="{Binding SelectAccentColorCommand}"
+                                            CommandParameter="#F59E0B" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Theme preset -->
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Theme"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <ComboBox HorizontalAlignment="Stretch"
+                                          SelectedIndex="{Binding SelectedThemeIndex}">
+                                    <ComboBoxItem Content="🔮 Dark Magic" />
+                                    <ComboBoxItem Content="🌌 Midnight Blue" />
+                                    <ComboBoxItem Content="⚡ Cyber Neon" />
+                                    <ComboBoxItem Content="🌸 Sakura Dream" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Mascot Customization -->
+                    <Border Classes="ProfileSection">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Mascot Customization"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="Changes preview live on your sidebar mascot"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Mascot Color"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsMascotBlue}"
+                                            Content="🩵 Light Blue"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotColorCommand}"
+                                            CommandParameter="Blue" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsMascotPurple}"
+                                            Content="💜 Purple"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotColorCommand}"
+                                            CommandParameter="Purple" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsMascotPink}"
+                                            Content="🌸 Pink"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotColorCommand}"
+                                            CommandParameter="Pink" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsMascotGreen}"
+                                            Content="💚 Green"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotColorCommand}"
+                                            CommandParameter="Green" />
+                                </WrapPanel>
+                            </StackPanel>
+
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Mascot Hat"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsHatNone}"
+                                            Content="🚫 No Hat"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotHatCommand}"
+                                            CommandParameter="None" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsHatWitch}"
+                                            Content="🧙‍♀️ Witch Hat"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotHatCommand}"
+                                            CommandParameter="Witch" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsHatLuffy}"
+                                            Content="👒 Luffy Hat"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotHatCommand}"
+                                            CommandParameter="Luffy" />
+                                    <Button Classes="ChoiceChip"
+                                            Classes.selected="{Binding IsHatChristmas}"
+                                            Content="🎅 Christmas Hat"
+                                            Margin="0,0,8,8"
+                                            Command="{Binding SelectMascotHatCommand}"
+                                            CommandParameter="Christmas" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. Account Metadata Footer -->
+                    <Border Classes="ProfileSection">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="ACCOUNT ID"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Text="{Binding CurrentAccountId}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="MEMBER SINCE"
+                                           FontSize="10"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                                <TextBlock Text="{Binding ActiveProfileMemberSince}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
