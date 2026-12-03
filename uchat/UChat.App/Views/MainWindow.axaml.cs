@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using UChat.App.ViewModels;
 
@@ -17,6 +19,29 @@ public partial class MainWindow : Window
         var viewModel = new MainViewModel();
         DataContext = viewModel;
 
+        viewModel.PickAvatarFileFunc = async () =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Select Avatar Image",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Images (*.png, *.jpg, *.jpeg, *.gif, *.webp)")
+                    {
+                        Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp" }
+                    }
+                }
+            });
+
+            if (files.Count == 0)
+                return null;
+
+            var file = files[0];
+            var stream = await file.OpenReadAsync();
+            return new StreamWithFileName(stream, file.Name);
+        };
+
         Opened += async (_, _) =>
         {
             await viewModel.InitializeAsync();
@@ -26,6 +51,26 @@ public partial class MainWindow : Window
         {
             await viewModel.DisposeAsync();
         };
+    }
+
+    private void OnMessageContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control control &&
+            control.DataContext is Models.ChatMessage message &&
+            !message.IsOwnMessage)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnMessageContextMenuOpening(object? sender, CancelEventArgs e)
+    {
+        if (sender is ContextMenu menu &&
+            menu.DataContext is Models.ChatMessage message &&
+            !message.IsOwnMessage)
+        {
+            e.Cancel = true;
+        }
     }
 
     private void OnEditMessageClick(
@@ -70,6 +115,14 @@ public partial class MainWindow : Window
         Close();
     }
 
+    private void OnChatCardTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm && vm.IsProfileTabOpen)
+        {
+            vm.CloseProfileTabCommand.Execute(null);
+        }
+    }
+
     private void OnInputGotFocus(object? sender, RoutedEventArgs e)
     {
         SetInputFrameFocus(sender, true);
@@ -112,4 +165,6 @@ public partial class MainWindow : Window
             BeginMoveDrag(e);
         }
     }
+
 }
+

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using UChat.Application.Users;
 using UChat.Domain.Entities;
 using UChat.Server.Hubs;
 
@@ -83,6 +84,30 @@ public sealed class ChatEventPublisher
                 cancellationToken);
     }
 
+    public Task PublishUserPresenceChangedAsync(
+        string username,
+        bool isOnline,
+        CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All
+            .SendAsync(
+                "UserPresenceChanged",
+                username,
+                isOnline,
+                cancellationToken);
+    }
+
+    public Task PublishUserProfileUpdatedAsync(
+        UserProfileResponse profile,
+        CancellationToken cancellationToken = default)
+    {
+        return _hubContext.Clients.All
+            .SendAsync(
+                "UserProfileUpdated",
+                profile,
+                cancellationToken);
+    }
+
     private static object CreateMessagePayload(
         Message message)
     {
@@ -93,6 +118,7 @@ public sealed class ChatEventPublisher
             message.SenderAccountId,
 
             SenderDisplayName = message.Sender?.DisplayName,
+            SenderAvatarUrl = message.Sender?.AvatarUrl,
 
             message.Content,
             message.CreatedAtUtc,

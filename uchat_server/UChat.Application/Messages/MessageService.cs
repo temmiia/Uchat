@@ -240,5 +240,6 @@ public sealed class MessageService
             m.EditedAtUtc,
             m.ClientMessageId,
             m.ServerReceivedAtUtc,
-            m.Sender?.DisplayName);
+            m.Sender?.DisplayName,
+            m.Sender?.AvatarUrl);
 }

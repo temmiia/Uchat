@@ -1,5 +1,6 @@
 using Avalonia;
 using System;
+using System.Globalization;
 
 namespace UChat.App;
 
@@ -11,7 +12,9 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        Services.NetworkConfig.Initialize(args);
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+
         BuildAvaloniaApp()
             .StartWithClassicDesktopLifetime(args);
     }

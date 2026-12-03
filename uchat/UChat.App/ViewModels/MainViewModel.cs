@@ -1,7 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,11 +23,339 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly ConversationsApiClient _conversationsApi = new();
     private readonly MessagesApiClient _messagesApi = new();
     private readonly ChatSignalRClient _signalR = new();
+    private readonly UsersApiClient _usersApi = new();
+
+    public Func<Task<StreamWithFileName?>>? PickAvatarFileFunc { get; set; }
+
+    private static Bitmap GetDefaultAvatar() =>
+        new(AssetLoader.Open(new Uri("avares://UChat.App/Assets/default_avatar.png")));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileAvatar))]
+    private Bitmap? userAvatar = GetDefaultAvatar();
+
+    [ObservableProperty]
+    private string currentAccountId = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileUsername))]
+    private string currentUsername = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileDisplayName))]
+    private string currentUserDisplayName = "";
+
+    [ObservableProperty]
+    private string? currentUserAvatarUrl;
+
+    [ObservableProperty]
+    private DateTime currentUserCreatedAtUtc = DateTime.UtcNow;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUploadAvatar))]
+    private bool isUploadingAvatar;
+
+    public bool CanUploadAvatar => !IsUploadingAvatar;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvatarUploadStatus))]
+    [NotifyPropertyChangedFor(nameof(ProfileFeedbackMessage))]
+    [NotifyPropertyChangedFor(nameof(HasProfileFeedbackMessage))]
+    private string? avatarUploadStatus;
+
+    public bool HasAvatarUploadStatus => !string.IsNullOrWhiteSpace(AvatarUploadStatus);
+
+    // ============ PROFILE TAB STATE ============
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChatTabActive))]
+    private bool isProfileTabOpen;
+
+    public bool IsChatTabActive => !IsProfileTabOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsViewingOtherProfile))]
+    [NotifyPropertyChangedFor(nameof(ProfileTabTitle))]
+    [NotifyPropertyChangedFor(nameof(ProfileTabSubtitle))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileDisplayName))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileUsername))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileAvatar))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfilePresenceBrush))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileBannerBrush))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMascotBadge))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfilePronouns))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfilePronouns))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileLocation))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileLocation))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMemberSince))]
+    private bool isViewingOwnProfile = true;
+
+    public bool IsViewingOtherProfile => !IsViewingOwnProfile;
+
+    [ObservableProperty]
+    private bool isLoadingViewedProfile;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileDisplayName))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileUsername))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileBannerBrush))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMascotBadge))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfilePronouns))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfilePronouns))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileLocation))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileLocation))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMemberSince))]
+    [NotifyPropertyChangedFor(nameof(ViewedProfileBioDisplay))]
+    private UserProfileModel? viewedUserProfile;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileAvatar))]
+    private Bitmap? viewedUserAvatar;
+
+    // Editable fields for Own Profile
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileDisplayName))]
+    [NotifyPropertyChangedFor(nameof(CanSaveProfile))]
+    private string profileDisplayName = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfileBioLengthText))]
+    private string profileBio = "";
+
+    public string ProfileBioLengthText => $"{ProfileBio.Length}/256";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileStatusMessage))]
+    private string profileStatusMessage = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfilePronouns))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfilePronouns))]
+    private string profilePronouns = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileLocation))]
+    [NotifyPropertyChangedFor(nameof(HasActiveProfileLocation))]
+    private string profileLocation = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBannerPurple))]
+    [NotifyPropertyChangedFor(nameof(IsBannerSunset))]
+    [NotifyPropertyChangedFor(nameof(IsBannerOcean))]
+    [NotifyPropertyChangedFor(nameof(IsBannerEmerald))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileBannerBrush))]
+    private string selectedProfileBanner = "Purple";
+
+    public bool IsBannerPurple => SelectedProfileBanner == "Purple";
+    public bool IsBannerSunset => SelectedProfileBanner == "Sunset";
+    public bool IsBannerOcean => SelectedProfileBanner == "Ocean";
+    public bool IsBannerEmerald => SelectedProfileBanner == "Emerald";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAccentPurple))]
+    [NotifyPropertyChangedFor(nameof(IsAccentPink))]
+    [NotifyPropertyChangedFor(nameof(IsAccentBlue))]
+    [NotifyPropertyChangedFor(nameof(IsAccentEmerald))]
+    [NotifyPropertyChangedFor(nameof(IsAccentAmber))]
+    private string selectedAccentColor = "#7C3AED";
+
+    public bool IsAccentPurple => string.Equals(SelectedAccentColor, "#7C3AED", StringComparison.OrdinalIgnoreCase);
+    public bool IsAccentPink => string.Equals(SelectedAccentColor, "#EC4899", StringComparison.OrdinalIgnoreCase);
+    public bool IsAccentBlue => string.Equals(SelectedAccentColor, "#3B82F6", StringComparison.OrdinalIgnoreCase);
+    public bool IsAccentEmerald => string.Equals(SelectedAccentColor, "#10B981", StringComparison.OrdinalIgnoreCase);
+    public bool IsAccentAmber => string.Equals(SelectedAccentColor, "#F59E0B", StringComparison.OrdinalIgnoreCase);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveProfile))]
+    [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    private bool isSavingProfile;
+
+    public bool CanSaveProfile => !IsSavingProfile && !string.IsNullOrWhiteSpace(ProfileDisplayName);
+    public bool CanSaveSettings => !IsSavingProfile;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfileFeedbackMessage))]
+    [NotifyPropertyChangedFor(nameof(HasProfileFeedbackMessage))]
+    [NotifyPropertyChangedFor(nameof(ProfileFeedbackBrush))]
+    private string? profileSaveStatus;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProfileFeedbackBrush))]
+    private bool isProfileSaveError;
+
+    public string? ProfileFeedbackMessage =>
+        !string.IsNullOrWhiteSpace(ProfileSaveStatus) ? ProfileSaveStatus : AvatarUploadStatus;
+
+    public bool HasProfileFeedbackMessage => !string.IsNullOrWhiteSpace(ProfileFeedbackMessage);
+
+    private static readonly IBrush SuccessFeedbackBrush = new SolidColorBrush(Color.Parse("#22C55E"));
+    private static readonly IBrush ErrorFeedbackBrush = new SolidColorBrush(Color.Parse("#FF6B6B"));
+    private static readonly IBrush OnlinePresenceBrush = new SolidColorBrush(Color.Parse("#22C55E"));
+    private static readonly IBrush OfflinePresenceBrush = new SolidColorBrush(Color.Parse("#6B7280"));
+
+    public IBrush ProfileFeedbackBrush => IsProfileSaveError ? ErrorFeedbackBrush : SuccessFeedbackBrush;
+
+    public string ProfileTabTitle => IsViewingOwnProfile
+        ? "My Profile"
+        : (ViewedUserProfile?.DisplayName ?? "User Profile");
+
+    public string ProfileTabSubtitle => IsViewingOwnProfile
+        ? "Customize your profile & bio"
+        : "Member profile";
+
+    public string ActiveProfileDisplayName => IsViewingOwnProfile
+        ? (string.IsNullOrWhiteSpace(ProfileDisplayName) ? CurrentUserDisplayName : ProfileDisplayName)
+        : (ViewedUserProfile?.DisplayName ?? "");
+
+    public string ActiveProfileUsername => IsViewingOwnProfile
+        ? CurrentUsername
+        : (ViewedUserProfile?.Username ?? "");
+
+    public string ActiveProfileStatusMessage => IsViewingOwnProfile
+        ? ProfileStatusMessage
+        : (ViewedUserProfile?.StatusMessage ?? "");
+
+    public bool HasActiveProfileStatusMessage => !string.IsNullOrWhiteSpace(ActiveProfileStatusMessage);
+
+    public Bitmap? ActiveProfileAvatar => IsViewingOwnProfile
+        ? UserAvatar
+        : (ViewedUserAvatar ?? GetDefaultAvatar());
+
+    public IBrush ActiveProfilePresenceBrush => IsViewingOwnProfile
+        ? OnlinePresenceBrush
+        : (SelectedConversation?.IsOnline == true ? OnlinePresenceBrush : OfflinePresenceBrush);
+
+    public string ActiveProfileMascotBadge
+    {
+        get
+        {
+            var color = IsViewingOwnProfile ? SelectedMascotColor : (ViewedUserProfile?.MascotColor ?? "Blue");
+            var hat = IsViewingOwnProfile ? SelectedMascotHat : (ViewedUserProfile?.MascotHat ?? "None");
+            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} • {hat}";
+        }
+    }
+
+    public string ActiveProfilePronouns
+    {
+        get
+        {
+            if (IsViewingOwnProfile)
+                return ProfilePronouns;
+
+            if (ViewedUserProfile?.CustomPreferences != null &&
+                ViewedUserProfile.CustomPreferences.TryGetValue("pronouns", out var p))
+                return p ?? "";
+
+            return "";
+        }
+    }
+
+    public bool HasActiveProfilePronouns => !string.IsNullOrWhiteSpace(ActiveProfilePronouns);
+
+    public string ActiveProfileLocation
+    {
+        get
+        {
+            if (IsViewingOwnProfile)
+                return ProfileLocation;
+
+            if (ViewedUserProfile?.CustomPreferences != null &&
+                ViewedUserProfile.CustomPreferences.TryGetValue("location", out var loc))
+                return loc ?? "";
+
+            return "";
+        }
+    }
+
+    public bool HasActiveProfileLocation => !string.IsNullOrWhiteSpace(ActiveProfileLocation);
+
+    public string ViewedProfileBioDisplay =>
+        string.IsNullOrWhiteSpace(ViewedUserProfile?.Bio)
+            ? "No bio yet."
+            : ViewedUserProfile.Bio;
+
+    public string ActiveProfileMemberSince
+    {
+        get
+        {
+            var dt = IsViewingOwnProfile
+                ? CurrentUserCreatedAtUtc
+                : (ViewedUserProfile?.CreatedAtUtc ?? DateTime.UtcNow);
+            return DateTime.SpecifyKind(dt, DateTimeKind.Utc).ToLocalTime().ToString("dd MMM yyyy");
+        }
+    }
+
+    public IBrush ActiveProfileBannerBrush
+    {
+        get
+        {
+            var banner = SelectedProfileBanner;
+            if (!IsViewingOwnProfile &&
+                ViewedUserProfile?.CustomPreferences != null &&
+                ViewedUserProfile.CustomPreferences.TryGetValue("banner", out var b) &&
+                !string.IsNullOrWhiteSpace(b))
+            {
+                banner = b;
+            }
+
+            return banner switch
+            {
+                "Sunset" => new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.Parse("#EC4899"), 0),
+                        new GradientStop(Color.Parse("#8B5CF6"), 1)
+                    }
+                },
+                "Ocean" => new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.Parse("#2563EB"), 0),
+                        new GradientStop(Color.Parse("#06B6D4"), 1)
+                    }
+                },
+                "Emerald" => new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.Parse("#059669"), 0),
+                        new GradientStop(Color.Parse("#3B82F6"), 1)
+                    }
+                },
+                _ => new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
+                    {
+                        new GradientStop(Color.Parse("#7C3AED"), 0),
+                        new GradientStop(Color.Parse("#3B1B6E"), 1)
+                    }
+                }
+            };
+        }
+    }
+
+    // ============ EXISTING CONVERSATION & MASCOT PROPERTIES ============
 
     private int _conversationVersion;
     private readonly System.Threading.SemaphoreSlim _refreshLock = new(1);
-    private readonly System.Collections.Generic.HashSet<Guid> _deleted = new();
-    private readonly System.Collections.Generic.Dictionary<Guid, ChatMessage> _edits = new();
+    private readonly HashSet<Guid> _deleted = new();
+    private readonly Dictionary<Guid, ChatMessage> _edits = new();
 
     public ObservableCollection<ChatConversation> Conversations { get; } = new();
     public ObservableCollection<ChatConversation> FilteredConversations { get; } = new();
@@ -48,16 +382,41 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool isSettingsDialogOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSettingsError))]
+    private string? settingsError;
+
+    public bool HasSettingsError => !string.IsNullOrWhiteSpace(SettingsError);
+
+    private string _settingsSnapshotAccentColor = "#7C3AED";
+    private int _settingsSnapshotThemeIndex;
+    private string _settingsSnapshotMascotColor = "Blue";
+    private string _settingsSnapshotMascotHat = "None";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMascotPink))]
+    [NotifyPropertyChangedFor(nameof(IsMascotPurple))]
+    [NotifyPropertyChangedFor(nameof(IsMascotGreen))]
+    [NotifyPropertyChangedFor(nameof(IsMascotBlue))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMascotBadge))]
     private string selectedMascotColor = "Blue";
 
+    public bool IsMascotPink => SelectedMascotColor == "Pink";
+    public bool IsMascotPurple => SelectedMascotColor == "Purple";
+    public bool IsMascotGreen => SelectedMascotColor == "Green";
+    public bool IsMascotBlue => SelectedMascotColor == "Blue";
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsHatWitch))]
+    [NotifyPropertyChangedFor(nameof(IsHatLuffy))]
+    [NotifyPropertyChangedFor(nameof(IsHatChristmas))]
+    [NotifyPropertyChangedFor(nameof(IsHatNone))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfileMascotBadge))]
     private string selectedMascotHat = "None";
 
-    [ObservableProperty]
-    private int selectedMascotColorIndex = 3;
-
-    [ObservableProperty]
-    private int selectedMascotHatIndex = 2;
+    public bool IsHatWitch => SelectedMascotHat == "Witch";
+    public bool IsHatLuffy => SelectedMascotHat == "Luffy";
+    public bool IsHatChristmas => SelectedMascotHat == "Christmas";
+    public bool IsHatNone => SelectedMascotHat == "None";
 
     [ObservableProperty]
     private int selectedThemeIndex;
@@ -108,6 +467,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.MessageDeleted += OnMessageDeleted;
         _signalR.ConversationCreated += OnConversationCreated;
         _signalR.Reconnected += OnReconnected;
+        _signalR.UserPresenceChanged += OnUserPresenceChanged;
     }
 
     public async Task InitializeAsync()
@@ -118,6 +478,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = "Connected";
 
             await RefreshConversationsAsync();
+
+            var onlineList = await _signalR.GetOnlineUsersAsync();
+            foreach (var chat in Conversations)
+            {
+                chat.IsOnline = onlineList.Contains(chat.TargetUsername, StringComparer.OrdinalIgnoreCase);
+            }
+
+            _ = LoadUserProfileAsync();
         }
         catch (Exception ex)
         {
@@ -134,14 +502,45 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             var conversations = await _conversationsApi.GetConversationsAsync();
             foreach (var conversation in conversations)
             {
-                if (!Conversations.Any(c => c.ConversationId == conversation.ConversationId))
+                var existing = Conversations.FirstOrDefault(c => c.ConversationId == conversation.ConversationId);
+                if (existing is null)
+                {
                     Conversations.Add(conversation);
+                    _ = LoadChatAvatarAsync(conversation);
+                }
+                else
+                {
+                    existing.DisplayName = conversation.DisplayName;
+                    existing.AvatarUrl = conversation.AvatarUrl;
+                    existing.TargetAvatarUrl = conversation.TargetAvatarUrl;
+                    _ = LoadChatAvatarAsync(existing);
+                }
             }
 
             ApplyConversationFilter();
         }
         catch (Exception ex) { Status = $"Load error: {ex.Message}"; }
         finally { _refreshLock.Release(); }
+    }
+
+    private async Task LoadChatAvatarAsync(ChatConversation chat)
+    {
+        var url = chat.AvatarUrl ?? chat.TargetAvatarUrl;
+        if (string.IsNullOrWhiteSpace(url) || chat.AvatarBitmap != null)
+            return;
+        try
+        {
+            var bytes = await _usersApi.DownloadAvatarBytesAsync(url);
+            if (bytes != null && bytes.Length > 0)
+            {
+                using var ms = new MemoryStream(bytes);
+                chat.AvatarBitmap = new Bitmap(ms);
+            }
+        }
+        catch
+        {
+            // Fallback to initials circle
+        }
     }
 
     private void OnConversationCreated()
@@ -206,6 +605,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
             NewChatUsername = "";
             IsNewChatInputVisible = false;
+            IsProfileTabOpen = false;
 
             SelectedConversation = Conversations.FirstOrDefault(
                 c => c.ConversationId == conversation.ConversationId);
@@ -252,33 +652,372 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private void OpenSettingsDialog()
     {
+        SettingsError = null;
+        _settingsSnapshotAccentColor = SelectedAccentColor;
+        _settingsSnapshotThemeIndex = SelectedThemeIndex;
+        _settingsSnapshotMascotColor = SelectedMascotColor;
+        _settingsSnapshotMascotHat = SelectedMascotHat;
+
+        if (string.IsNullOrEmpty(CurrentUsername))
+        {
+            _ = LoadUserProfileAsync();
+        }
+
         IsSettingsDialogOpen = true;
     }
 
     [RelayCommand]
     private void CloseSettingsDialog()
     {
+        if (IsSavingProfile)
+            return;
+
+        SelectedThemeIndex = _settingsSnapshotThemeIndex;
+        SelectedAccentColor = _settingsSnapshotAccentColor;
+        ApplyAccentColor(_settingsSnapshotAccentColor);
+        SelectedMascotColor = _settingsSnapshotMascotColor;
+        SelectedMascotHat = _settingsSnapshotMascotHat;
+        SettingsError = null;
+
         IsSettingsDialogOpen = false;
     }
 
-    partial void OnSelectedMascotColorIndexChanged(int value)
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
+    private async Task SaveSettingsAsync()
     {
-        SelectedMascotColor = value switch
+        if (IsSavingProfile)
+            return;
+
+        SettingsError = null;
+
+        if (string.IsNullOrWhiteSpace(ProfileDisplayName))
         {
-            1 => "Purple",
-            2 => "Green",
-            3 => "Blue",
-            _ => "Pink"
-        };
+            IsSettingsDialogOpen = false;
+            return;
+        }
+
+        var saved = await PersistProfileAsync(showProfileFeedback: false);
+        if (saved)
+        {
+            IsSettingsDialogOpen = false;
+        }
     }
 
-    partial void OnSelectedMascotHatIndexChanged(int value)
+    // ============ PROFILE TAB COMMANDS ============
+
+    [RelayCommand]
+    private void OpenProfileTab()
     {
-        SelectedMascotHat = value switch
+        IsViewingOwnProfile = true;
+        IsProfileTabOpen = true;
+        AvatarUploadStatus = null;
+        ProfileSaveStatus = null;
+        IsProfileSaveError = false;
+
+        if (string.IsNullOrEmpty(CurrentUsername))
         {
-            1 => "Luffy",
-            2 => "None",
-            _ => "Witch"
+            _ = LoadUserProfileAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenTargetUserProfileAsync()
+    {
+        var chat = SelectedConversation;
+        if (chat is null || chat.IsGroup || string.IsNullOrWhiteSpace(chat.TargetUsername))
+            return;
+
+        IsViewingOwnProfile = false;
+        IsProfileTabOpen = true;
+        IsLoadingViewedProfile = true;
+        AvatarUploadStatus = null;
+        ProfileSaveStatus = null;
+        ViewedUserAvatar = chat.AvatarBitmap ?? GetDefaultAvatar();
+        ViewedUserProfile = new UserProfileModel(
+            AccountId: "",
+            Username: chat.TargetUsername,
+            DisplayName: chat.DisplayName,
+            AvatarUrl: chat.TargetAvatarUrl,
+            Bio: null,
+            CreatedAtUtc: DateTime.UtcNow);
+
+        try
+        {
+            var profile = await _usersApi.GetUserProfileAsync(chat.TargetUsername);
+            if (profile != null)
+            {
+                ViewedUserProfile = profile;
+                if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
+                {
+                    var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        ViewedUserAvatar = new Bitmap(ms);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Profile] Failed to load target profile: {ex.Message}");
+        }
+        finally
+        {
+            IsLoadingViewedProfile = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseProfileTab()
+    {
+        IsProfileTabOpen = false;
+        ProfileSaveStatus = null;
+        AvatarUploadStatus = null;
+    }
+
+    [RelayCommand]
+    private void SelectProfileBanner(string banner)
+    {
+        SelectedProfileBanner = banner;
+    }
+
+    [RelayCommand]
+    private void SelectAccentColor(string hexColor)
+    {
+        SelectedAccentColor = hexColor;
+        ApplyAccentColor(hexColor);
+    }
+
+    [RelayCommand]
+    private async Task SaveProfileAsync()
+    {
+        await PersistProfileAsync(showProfileFeedback: true);
+    }
+
+    private async Task<bool> PersistProfileAsync(bool showProfileFeedback)
+    {
+        if (IsSavingProfile)
+            return false;
+
+        var trimmedName = ProfileDisplayName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName) || trimmedName.Length > 64)
+        {
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = true;
+                ProfileSaveStatus = "Display name must be between 1 and 64 characters.";
+            }
+            else
+            {
+                SettingsError = "Display name must be between 1 and 64 characters.";
+            }
+            return false;
+        }
+
+        IsSavingProfile = true;
+        if (showProfileFeedback)
+        {
+            IsProfileSaveError = false;
+            ProfileSaveStatus = "Saving changes...";
+        }
+        else
+        {
+            SettingsError = null;
+        }
+
+        try
+        {
+            var themeName = ThemeService.All[Math.Clamp(SelectedThemeIndex, 0, ThemeService.All.Count - 1)].Name;
+
+            var customPreferences = new Dictionary<string, string?>
+            {
+                ["pronouns"] = string.IsNullOrWhiteSpace(ProfilePronouns) ? null : ProfilePronouns.Trim(),
+                ["location"] = string.IsNullOrWhiteSpace(ProfileLocation) ? null : ProfileLocation.Trim(),
+                ["banner"] = SelectedProfileBanner
+            };
+
+            var request = new UpdateProfileRequestModel(
+                DisplayName: trimmedName,
+                Bio: ProfileBio.Trim(),
+                StatusMessage: ProfileStatusMessage.Trim(),
+                Theme: themeName,
+                MascotColor: SelectedMascotColor,
+                MascotHat: SelectedMascotHat,
+                AccentColor: SelectedAccentColor,
+                CustomPreferences: customPreferences);
+
+            var updated = await _usersApi.UpdateProfileAsync(request);
+            ApplyProfileModel(updated);
+
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = false;
+                ProfileSaveStatus = "Profile saved!";
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (showProfileFeedback)
+            {
+                IsProfileSaveError = true;
+                ProfileSaveStatus = $"Save failed: {ex.Message}";
+            }
+            else
+            {
+                SettingsError = $"Save failed: {ex.Message}";
+            }
+
+            return false;
+        }
+        finally
+        {
+            IsSavingProfile = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ChangeAvatarAsync()
+    {
+        if (PickAvatarFileFunc == null || IsUploadingAvatar)
+            return;
+
+        try
+        {
+            var file = await PickAvatarFileFunc();
+            if (file == null)
+                return;
+
+            IsUploadingAvatar = true;
+            IsProfileSaveError = false;
+            ProfileSaveStatus = null;
+            AvatarUploadStatus = "Uploading avatar...";
+
+            using (file.Stream)
+            {
+                var profile = await _usersApi.UploadAvatarAsync(file.Stream, file.FileName);
+                CurrentUserAvatarUrl = profile.AvatarUrl;
+
+                if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
+                {
+                    var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        UserAvatar = new Bitmap(ms);
+                    }
+                }
+            }
+
+            AvatarUploadStatus = "Avatar updated successfully!";
+        }
+        catch (Exception ex)
+        {
+            IsProfileSaveError = true;
+            AvatarUploadStatus = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            IsUploadingAvatar = false;
+        }
+    }
+
+    public async Task LoadUserProfileAsync()
+    {
+        try
+        {
+            var profile = await _usersApi.GetMyProfileAsync();
+            if (profile != null)
+            {
+                ApplyProfileModel(profile);
+
+                if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
+                {
+                    var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
+                    if (bytes != null && bytes.Length > 0)
+                    {
+                        using var ms = new MemoryStream(bytes);
+                        UserAvatar = new Bitmap(ms);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Profile] Failed to load user profile: {ex.Message}");
+        }
+    }
+
+    private void ApplyProfileModel(UserProfileModel profile)
+    {
+        CurrentAccountId = profile.AccountId;
+        CurrentUsername = profile.Username;
+        CurrentUserDisplayName = profile.DisplayName;
+        CurrentUserAvatarUrl = profile.AvatarUrl;
+        CurrentUserCreatedAtUtc = profile.CreatedAtUtc;
+
+        ProfileDisplayName = profile.DisplayName;
+        ProfileBio = profile.Bio ?? "";
+        ProfileStatusMessage = profile.StatusMessage ?? "";
+
+        if (!string.IsNullOrWhiteSpace(profile.MascotColor))
+            SelectMascotColor(profile.MascotColor);
+
+        if (!string.IsNullOrWhiteSpace(profile.MascotHat))
+            SelectMascotHat(profile.MascotHat);
+
+        // Сначала тема, потом акцент поверх неё (иначе тема затрёт сохранённый акцент)
+        SelectedThemeIndex = ThemeService.IndexOf(profile.Theme);
+
+        if (!string.IsNullOrWhiteSpace(profile.AccentColor))
+        {
+            SelectedAccentColor = profile.AccentColor;
+            ApplyAccentColor(profile.AccentColor);
+        }
+
+        if (profile.CustomPreferences != null)
+        {
+            ProfilePronouns = profile.CustomPreferences.TryGetValue("pronouns", out var pronouns)
+                ? (pronouns ?? "")
+                : "";
+            ProfileLocation = profile.CustomPreferences.TryGetValue("location", out var location)
+                ? (location ?? "")
+                : "";
+            if (profile.CustomPreferences.TryGetValue("banner", out var banner) &&
+                !string.IsNullOrWhiteSpace(banner))
+            {
+                SelectedProfileBanner = banner;
+            }
+        }
+    }
+
+    private static void ApplyAccentColor(string? hexColor)
+    {
+        if (Application.Current is null ||
+            string.IsNullOrWhiteSpace(hexColor) ||
+            !Color.TryParse(hexColor, out var baseColor))
+        {
+            return;
+        }
+
+        var neonColor = Color.FromRgb(
+            (byte)Math.Min(255, baseColor.R + 40),
+            (byte)Math.Min(255, baseColor.G + 30),
+            (byte)Math.Min(255, baseColor.B + 35));
+
+        Application.Current.Resources["AccentBrush"] = new SolidColorBrush(baseColor);
+        Application.Current.Resources["NeonBrush"] = new SolidColorBrush(neonColor);
+        Application.Current.Resources["AccentGradientBrush"] = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+            GradientStops =
+            {
+                new GradientStop(baseColor, 0),
+                new GradientStop(neonColor, 1)
+            }
         };
     }
 
@@ -286,25 +1025,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void SelectMascotColor(string color)
     {
         SelectedMascotColor = color;
-        SelectedMascotColorIndex = color switch
-        {
-            "Purple" => 1,
-            "Green" => 2,
-            "Blue" => 3,
-            _ => 0
-        };
     }
 
     [RelayCommand]
     private void SelectMascotHat(string hat)
     {
-        SelectedMascotHat = hat;
-        SelectedMascotHatIndex = hat switch
-        {
-            "Luffy" => 1,
-            "None" => 2,
-            _ => 0
-        };
+        SelectedMascotHat = string.Equals(hat, "Santa", StringComparison.OrdinalIgnoreCase)
+            ? "Christmas"
+            : hat;
     }
 
     [RelayCommand]
@@ -387,6 +1115,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
             await RefreshConversationsAsync();
 
+            IsProfileTabOpen = false;
             SelectedConversation = Conversations.FirstOrDefault(
                 c => c.ConversationId == conversation.ConversationId);
 
@@ -401,9 +1130,23 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             IsCreatingGroup = false;
         }
     }
+    partial void OnSelectedThemeIndexChanged(int value)
+    {
+        if (value < 0 || value >= ThemeService.All.Count)
+            return;
 
+        var theme = ThemeService.All[value];
+        ThemeService.Apply(theme.Name);
+
+        SelectedAccentColor = theme.Accent;
+    }
     partial void OnSelectedConversationChanged(ChatConversation? value)
     {
+        if (value is not null && IsProfileTabOpen)
+        {
+            IsProfileTabOpen = false;
+        }
+
         var version = ++_conversationVersion;
         CancelEdit();
         _deleted.Clear();
@@ -571,7 +1314,6 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var conversation = SelectedConversation;
         var content = MessageText.Trim();
         var editing = EditingMessage;
-        var version = _conversationVersion;
 
         if (conversation is null || content.Length == 0 || content.Length > 4000) return;
 
@@ -716,6 +1458,16 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    private void OnUserPresenceChanged(string username, bool isOnline) => Dispatcher.UIThread.Post(() =>
+    {
+        var chat = Conversations.FirstOrDefault(c =>
+            string.Equals(c.TargetUsername, username, StringComparison.OrdinalIgnoreCase));
+        if (chat != null)
+        {
+            chat.IsOnline = isOnline;
+        }
+    });
+
     public async ValueTask DisposeAsync()
     {
         _signalR.MessageReceived -= OnMessageReceived;
@@ -723,7 +1475,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.MessageDeleted -= OnMessageDeleted;
         _signalR.ConversationCreated -= OnConversationCreated;
         _signalR.Reconnected -= OnReconnected;
+        _signalR.UserPresenceChanged -= OnUserPresenceChanged;
 
         await _signalR.DisposeAsync();
     }
 }
+
+public sealed record StreamWithFileName(Stream Stream, string FileName);

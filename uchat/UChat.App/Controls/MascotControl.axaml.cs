@@ -181,9 +181,9 @@ public partial class MascotControl : UserControl
         }
     }
 
-    private static Bitmap LoadBitmap(string assetName)
+    private static Bitmap LoadBitmap(string assetPath)
     {
-        var uri = new Uri($"avares://UChat.App/Assets/{assetName}");
+        var uri = new Uri($"avares://UChat.App/Assets/{assetPath}");
         return new Bitmap(AssetLoader.Open(uri));
     }
 
@@ -195,17 +195,17 @@ public partial class MascotControl : UserControl
         var colorKey = color?.ToLowerInvariant() ?? "blue";
         string bodyFile = colorKey switch
         {
-            "purple" => "mascot_purple.png",
-            "green" => "mascot_green.png",
-            "blue" or "lightblue" => "mascot_lightblue.png",
-            _ => "mascot_pink.png"
+            "purple" => "mascot/mascot_purple.png",
+            "green" => "mascot/mascot_green.png",
+            "blue" or "lightblue" => "mascot/mascot_lightblue.png",
+            _ => "mascot/mascot_pink.png"
         };
         string legFile = colorKey switch
         {
-            "purple" => "leg_purple.png",
-            "green" => "leg_green.png",
-            "blue" or "lightblue" => "leg_lightblue.png",
-            _ => "leg_pink.png"
+            "purple" => "mascot _leg/leg_purple.png",
+            "green" => "mascot _leg/leg_green.png",
+            "blue" or "lightblue" => "mascot _leg/leg_lightblue.png",
+            _ => "mascot _leg/leg_pink.png"
         };
 
         try
@@ -230,6 +230,9 @@ public partial class MascotControl : UserControl
 
         if (LuffyHat is not null)
             LuffyHat.IsVisible = hatKey == "luffy";
+
+        if (ChristmasHat is not null)
+            ChristmasHat.IsVisible = hatKey is "christmas" or "santa";
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -361,7 +364,7 @@ public partial class MascotControl : UserControl
         if (_state == MascotState.Telekinesis)
         {
             var teleIntensity = Math.Sin(Math.Clamp((elapsed - _stateStart) / _stateDuration, 0, 1) * Math.PI);
-            var pulse = Math.Sin(elapsed * 20) * 0.8 * teleIntensity;
+            var pulse = Math.Sin(elapsed * 12) * 0.2 * teleIntensity;
             _leftPupilOffset.X += pulse;
             _rightPupilOffset.X += pulse;
         }

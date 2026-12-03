@@ -75,17 +75,22 @@ public sealed class EfMessageRepository : IMessageRepository
         return items;
     }
 
-    public Task<Message?> GetByIdAsync(
+    public async Task<Message?> GetByIdAsync(
         Guid messageId,
         CancellationToken cancellationToken = default)
     {
         var local = _context.Messages.Local.FirstOrDefault(m => m.MessageId == messageId);
         if (local != null)
         {
-            return Task.FromResult<Message?>(local);
+            if (local.Sender == null)
+            {
+                await _context.Entry(local).Reference(m => m.Sender).LoadAsync(cancellationToken);
+            }
+
+            return local;
         }
 
-        return _context.Messages
+        return await _context.Messages
             .AsNoTracking()
             .Include(m => m.Sender)
             .FirstOrDefaultAsync(

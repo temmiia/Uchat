@@ -9,4 +9,5 @@ public sealed record MessageResponse(
     DateTime? EditedAtUtc,
     string? ClientMessageId,
     DateTime? ServerReceivedAtUtc = null,
-    string? SenderDisplayName = null);
+    string? SenderDisplayName = null,
+    string? SenderAvatarUrl = null);

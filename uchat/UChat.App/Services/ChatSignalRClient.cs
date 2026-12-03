@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -16,6 +17,7 @@ public sealed class ChatSignalRClient : IAsyncDisposable
     public event Action<MessageDeletedEvent>? MessageDeleted;
     public event Action? ConversationCreated;
     public event Action? Reconnected;
+    public event Action<string, bool>? UserPresenceChanged;
 
     public ChatSignalRClient()
     {
@@ -48,7 +50,12 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             ConversationCreated?.Invoke();
         });
 
-        _connection.Reconnected += _ =>
+        _connection.On<string, bool>("UserPresenceChanged", (username, isOnline) =>
+        {
+            UserPresenceChanged?.Invoke(username, isOnline);
+        });
+
+        _connection.Reconnected += connectionId =>
         {
             Reconnected?.Invoke();
             return Task.CompletedTask;
@@ -89,6 +96,9 @@ public sealed class ChatSignalRClient : IAsyncDisposable
         _connection.InvokeAsync(
             "LeaveConversation",
             conversationId);
+
+    public Task<IReadOnlyList<string>> GetOnlineUsersAsync() =>
+        _connection.InvokeAsync<IReadOnlyList<string>>("GetOnlineUsers");
 
     public Task SendMessageAsync(
         Guid conversationId,

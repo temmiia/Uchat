@@ -42,7 +42,9 @@ public sealed class ConversationsController : ControllerBase
         string Type,
         string DisplayName,
         string? TargetUsername,
-        string? MyRole = null);
+        string? MyRole = null,
+        string? AvatarUrl = null,
+        string? TargetAvatarUrl = null);
 
     [HttpGet]
     public async Task<IActionResult> GetMyConversations(
@@ -127,7 +129,9 @@ public sealed class ConversationsController : ControllerBase
                 "Direct",
                 target.DisplayName,
                 target.UserName,
-                MemberRole.Member.ToString()));
+                MemberRole.Member.ToString(),
+                target.AvatarUrl,
+                target.AvatarUrl));
         }
 
         var conversation =
@@ -160,7 +164,9 @@ public sealed class ConversationsController : ControllerBase
                 "Direct",
                 target.DisplayName,
                 target.UserName,
-                MemberRole.Member.ToString()));
+                MemberRole.Member.ToString(),
+                target.AvatarUrl,
+                target.AvatarUrl));
     }
 
     [HttpPost("group")]
@@ -353,6 +359,10 @@ public sealed class ConversationsController : ControllerBase
             .FirstOrDefault(
                 m => m.AccountId == accountId);
 
+        var targetAvatar = conversation.Type == ConversationType.Direct
+            ? otherUser?.AvatarUrl
+            : null;
+
         return new ConversationResponse(
             conversation.ConversationId,
             conversation.Type.ToString(),
@@ -362,6 +372,8 @@ public sealed class ConversationsController : ControllerBase
             conversation.Type == ConversationType.Direct
                 ? otherUser?.UserName
                 : null,
-            membership?.Role.ToString());
+            membership?.Role.ToString(),
+            targetAvatar,
+            targetAvatar);
     }
 }

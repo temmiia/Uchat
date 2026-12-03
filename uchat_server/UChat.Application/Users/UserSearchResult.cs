@@ -5,4 +5,5 @@ public sealed record UserSearchResult(
     string UserName,
     string DisplayName,
     string? AvatarUrl,
-    string? Bio);
+    string? Bio,
+    string? StatusMessage = null);

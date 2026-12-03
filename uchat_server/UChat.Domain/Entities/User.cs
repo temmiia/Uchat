@@ -51,6 +51,12 @@ public class User
 
     public string? AvatarUrl { get; set; }
     public string? Bio { get; set; }
+    public string? StatusMessage { get; set; }
+    public string? Theme { get; set; }
+    public string? MascotColor { get; set; }
+    public string? MascotHat { get; set; }
+    public string? AccentColor { get; set; }
+    public string? CustomPreferences { get; set; }
 
     public DateTime CreatedAtUtc { get; private init; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }

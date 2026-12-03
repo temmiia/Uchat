@@ -15,18 +15,18 @@ public sealed class ChatHub : Hub
     private readonly AppDbContext _dbContext;
     private readonly MessageService _messageService;
     private readonly ChatEventPublisher _eventPublisher;
-    private readonly ILogger<ChatHub> _logger;
+    private readonly UserPresenceTracker _presenceTracker;
 
     public ChatHub(
         AppDbContext dbContext,
         MessageService messageService,
         ChatEventPublisher eventPublisher,
-        ILogger<ChatHub> logger)
+        UserPresenceTracker presenceTracker)
     {
         _dbContext = dbContext;
         _messageService = messageService;
         _eventPublisher = eventPublisher;
-        _logger = logger;
+        _presenceTracker = presenceTracker;
     }
 
     private string? AccountId =>
@@ -35,22 +35,14 @@ public sealed class ChatHub : Hub
         ?? Context.User?.FindFirstValue(
             ClaimTypes.NameIdentifier);
 
-    private void EnsureNotExpired()
-    {
-        var expClaim = Context.User?.FindFirst(JwtRegisteredClaimNames.Exp)?.Value
-            ?? Context.User?.FindFirst("exp")?.Value;
-
-        if (!string.IsNullOrWhiteSpace(expClaim) && long.TryParse(expClaim, out var expSeconds))
-        {
-            var expTime = DateTimeOffset.FromUnixTimeSeconds(expSeconds);
-            if (expTime <= DateTimeOffset.UtcNow)
-            {
-                _logger.LogWarning("Security event: Expired token attempt by Account {AccountId} on Connection {ConnectionId}", AccountId, Context.ConnectionId);
-                Context.Abort();
-                throw new HubException("Token has expired. Please re-authenticate.");
-            }
-        }
-    }
+    private string? UserName =>
+        Context.User?.FindFirstValue(
+            JwtRegisteredClaimNames.UniqueName)
+        ?? Context.User?.FindFirstValue(
+            ClaimTypes.Name)
+        ?? Context.User?.FindFirstValue(
+            "unique_name")
+        ?? Context.User?.Identity?.Name;
 
     public override async Task OnConnectedAsync()
     {
@@ -69,24 +61,43 @@ public sealed class ChatHub : Hub
             GetAccountGroup(accountId),
             Context.ConnectionAborted);
 
-        _logger.LogInformation("SignalR client {ConnectionId} connected for account {AccountId}", Context.ConnectionId, accountId);
+        var username = UserName;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            var isFirst = await _presenceTracker.TrackConnectionAsync(username, Context.ConnectionId);
+            if (isFirst)
+            {
+                await _eventPublisher.PublishUserPresenceChangedAsync(
+                    username,
+                    true,
+                    Context.ConnectionAborted);
+            }
+        }
 
         await base.OnConnectedAsync();
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        var accountId = AccountId;
-        if (exception is not null)
+        var username = UserName;
+        if (!string.IsNullOrWhiteSpace(username))
         {
-            _logger.LogWarning(exception, "SignalR client {ConnectionId} disconnected with error for account {AccountId}", Context.ConnectionId, accountId);
-        }
-        else
-        {
-            _logger.LogInformation("SignalR client {ConnectionId} disconnected for account {AccountId}", Context.ConnectionId, accountId);
+            var isLast = await _presenceTracker.UntrackConnectionAsync(username, Context.ConnectionId);
+            if (isLast)
+            {
+                await _eventPublisher.PublishUserPresenceChangedAsync(
+                    username,
+                    false,
+                    CancellationToken.None);
+            }
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    public Task<IReadOnlyList<string>> GetOnlineUsers()
+    {
+        return _presenceTracker.GetOnlineUsersAsync();
     }
 
     public static string GetAccountGroup(string accountId)
