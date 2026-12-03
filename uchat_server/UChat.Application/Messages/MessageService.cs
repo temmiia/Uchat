@@ -127,6 +127,30 @@ public sealed class MessageService
         return messages.Select(ToResponse).ToList();
     }
 
+    public async Task<IReadOnlyList<MessageDateGroupResponse>>
+    GetGroupedMessagesAsync(
+        Guid conversationId,
+        string? timeZoneId = null,
+        int limit = 50,
+        DateTime? beforeUtc = null,
+        DateTime? afterUtc = null,
+        CancellationToken cancellationToken = default)
+{
+    var timeZone = MessageDateGrouper.ResolveTimeZone(
+        timeZoneId);
+
+    var messages = await GetMessagesAsync(
+        conversationId,
+        limit,
+        beforeUtc,
+        afterUtc,
+        cancellationToken);
+
+    return MessageDateGrouper.Group(
+        messages,
+        timeZone);
+}
+
     public async Task<MessageResponse?> GetByIdAsync(
         Guid messageId,
         CancellationToken cancellationToken = default)
