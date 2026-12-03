@@ -17,11 +17,11 @@ public sealed class ChatEventPublisher
 
     public Task PublishMessageCreatedAsync(
         Message message,
+        IReadOnlyList<string> accountIds,
         CancellationToken cancellationToken = default)
     {
         return _hubContext.Clients
-            .Group(ChatHub.GetConversationGroup(
-                message.ConversationId))
+            .Users(accountIds)
             .SendAsync(
                 "MessageCreated",
                 CreateMessagePayload(message),
@@ -60,18 +60,6 @@ public sealed class ChatEventPublisher
     }
 
     public Task PublishConversationCreatedAsync(
-        string first,
-        string second,
-        Guid conversationId)
-    {
-        return _hubContext.Clients
-            .Users(new[] { first, second })
-            .SendAsync(
-                "ConversationCreated",
-                conversationId);
-    }
-
-    public Task PublishConversationActivityAsync(
         Guid conversationId,
         IReadOnlyList<string> accountIds,
         CancellationToken cancellationToken = default)

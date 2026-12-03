@@ -153,9 +153,8 @@ public sealed class ConversationsController : ControllerBase
         await transaction.CommitAsync(cancellationToken);
 
         await _events.PublishConversationCreatedAsync(
-            accountId,
-            target.AccountId,
-            conversation.ConversationId);
+            conversation.ConversationId,
+            new[] { accountId, target.AccountId });
 
         return StatusCode(
             StatusCodes.Status201Created,
@@ -307,7 +306,7 @@ public sealed class ConversationsController : ControllerBase
         // Notify every participant after saving the group.
         memberIds.Add(accountId);
 
-        await _events.PublishConversationActivityAsync(
+        await _events.PublishConversationCreatedAsync(
             conversation.ConversationId,
             memberIds);
 

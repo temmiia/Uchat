@@ -157,8 +157,15 @@ public async Task<ActionResult<
 
                 if (messageEntity is not null)
                 {
+                    var memberIds = await _dbContext.Members
+                        .AsNoTracking()
+                        .Where(m => m.ConversationId == conversationId)
+                        .Select(m => m.AccountId)
+                        .ToListAsync(cancellationToken);
+
                     await _eventPublisher.PublishMessageCreatedAsync(
                         messageEntity,
+                        memberIds,
                         cancellationToken);
                 }
 

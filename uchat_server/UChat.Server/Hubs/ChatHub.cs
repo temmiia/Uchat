@@ -246,10 +246,6 @@ public ChatHub(
 
         await _eventPublisher.PublishMessageCreatedAsync(
             messageEntity,
-            Context.ConnectionAborted);
-
-        await _eventPublisher.PublishConversationActivityAsync(
-            conversationId,
             memberIds,
             Context.ConnectionAborted);
     }
