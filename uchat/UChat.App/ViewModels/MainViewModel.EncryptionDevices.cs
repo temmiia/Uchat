@@ -1,4 +1,4 @@
-﻿using UChat.Crypto.Identity;
+using UChat.Crypto.Identity;
 using UChat.App.Views;
 using System;
 using System.Linq;

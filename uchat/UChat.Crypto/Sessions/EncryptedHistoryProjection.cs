@@ -1,4 +1,4 @@
-﻿using UChat.Crypto.Protocol;
+using UChat.Crypto.Protocol;
 
 namespace UChat.Crypto.Sessions;
 

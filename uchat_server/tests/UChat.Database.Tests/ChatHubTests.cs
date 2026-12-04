@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Http.Connections.Features;
@@ -485,7 +485,7 @@ public class ChatHubTests
         public override IFeatureCollection Features { get; } =
             CreateTestFeatures();
 
-        
+
         private static IFeatureCollection CreateTestFeatures()
         {
             var configuration = new ConfigurationBuilder()
@@ -538,10 +538,10 @@ public class ChatHubTests
             public string WebRootPath { get; set; } = "";
 
             public IFileProvider ContentRootFileProvider
-                { get; set; } = new NullFileProvider();
+            { get; set; } = new NullFileProvider();
 
             public IFileProvider WebRootFileProvider
-                { get; set; } = new NullFileProvider();
+            { get; set; } = new NullFileProvider();
         }
 
         public override CancellationToken ConnectionAborted =>

@@ -1,4 +1,4 @@
-﻿using System.Runtime.Versioning;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using UChat.Crypto.Identity;
@@ -57,65 +57,65 @@ public sealed class TransactionalSessionEstablishment(
         byte[] plaintext,
         Guid? conversationId)
     {
-            var result = SessionEstablishment.Initiate(
-                sender,
-                senderDevice,
-                expectedRecipient,
-                recipient,
-                trustedRecipientIdentity,
-                plaintext);
+        var result = SessionEstablishment.Initiate(
+            sender,
+            senderDevice,
+            expectedRecipient,
+            recipient,
+            trustedRecipientIdentity,
+            plaintext);
 
-            using var session = result.Session;
+        using var session = result.Session;
 
-            SaveSession(tx, session);
+        SaveSession(tx, session);
 
-            var data = JsonSerializer.SerializeToUtf8Bytes(
-                result.Message);
+        var data = JsonSerializer.SerializeToUtf8Bytes(
+            result.Message);
 
-            try
-            {
-                tx.Insert(
-                    InitialOutboxKey(
-                        session.SessionId,
-                        result.Message.Message.MessageId),
-                    data);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(data);
-            }
+        try
+        {
+            tx.Insert(
+                InitialOutboxKey(
+                    session.SessionId,
+                    result.Message.Message.MessageId),
+                data);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(data);
+        }
 
-            if (conversationId.HasValue)
-            {
-                if (conversationId.Value == Guid.Empty)
-                    throw new ArgumentException(
-                        "Invalid conversation ID.");
+        if (conversationId.HasValue)
+        {
+            if (conversationId.Value == Guid.Empty)
+                throw new ArgumentException(
+                    "Invalid conversation ID.");
 
-                ChatSessionRegistry.Insert(
-                    tx,
-                    new ChatSessionBinding(
-                        conversationId.Value,
-                        session.SessionId,
-                        expectedRecipient.AccountId,
-                        expectedRecipient.DeviceId,
-                        sender.Address.DeviceId));
+            ChatSessionRegistry.Insert(
+                tx,
+                new ChatSessionBinding(
+                    conversationId.Value,
+                    session.SessionId,
+                    expectedRecipient.AccountId,
+                    expectedRecipient.DeviceId,
+                    sender.Address.DeviceId));
 
-                EncryptedMessageHistory.Save(tx, plaintext);
+            EncryptedMessageHistory.Save(tx, plaintext);
 
-                EncryptedOutbox.Insert(
-                    tx,
-                    new PendingEncryptedDelivery(
-                        conversationId.Value,
-                        expectedRecipient.DeviceId,
-                        session.SessionId,
-                        result.Message.Message.MessageId,
-                        true,
-                        EncryptedTransportCodec.Encode(
-                            new EncryptedTransportPayload(
-                                result.Message, null))));
-            }
+            EncryptedOutbox.Insert(
+                tx,
+                new PendingEncryptedDelivery(
+                    conversationId.Value,
+                    expectedRecipient.DeviceId,
+                    session.SessionId,
+                    result.Message.Message.MessageId,
+                    true,
+                    EncryptedTransportCodec.Encode(
+                        new EncryptedTransportPayload(
+                            result.Message, null))));
+        }
 
-            return result.Message;
+        return result.Message;
     }
 
     public byte[] Accept(

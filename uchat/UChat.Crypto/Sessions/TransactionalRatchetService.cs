@@ -1,4 +1,4 @@
-﻿using System.Runtime.Versioning;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using UChat.Crypto.Protocol;
@@ -49,47 +49,47 @@ public sealed class TransactionalRatchetService(
         Guid? conversationId,
         Guid? recipientDeviceId)
     {
-            using var session =
-                LoadSession(tx, sessionId);
+        using var session =
+            LoadSession(tx, sessionId);
 
-            var envelope = session.Encrypt(plaintext);
+        var envelope = session.Encrypt(plaintext);
 
-            SaveSession(tx, session);
+        SaveSession(tx, session);
 
-            tx.Insert(
-                OutboxKey(
-                    sessionId,
-                    envelope.MessageId),
-                JsonSerializer.SerializeToUtf8Bytes(
-                    envelope));
+        tx.Insert(
+            OutboxKey(
+                sessionId,
+                envelope.MessageId),
+            JsonSerializer.SerializeToUtf8Bytes(
+                envelope));
 
-            if (conversationId.HasValue != recipientDeviceId.HasValue)
+        if (conversationId.HasValue != recipientDeviceId.HasValue)
+            throw new ArgumentException(
+                "Incomplete delivery address.");
+
+        if (conversationId.HasValue)
+        {
+            if (conversationId.Value == Guid.Empty ||
+                recipientDeviceId!.Value == Guid.Empty)
                 throw new ArgumentException(
-                    "Incomplete delivery address.");
+                    "Invalid delivery address.");
 
-            if (conversationId.HasValue)
-            {
-                if (conversationId.Value == Guid.Empty ||
-                    recipientDeviceId!.Value == Guid.Empty)
-                    throw new ArgumentException(
-                        "Invalid delivery address.");
+            EncryptedMessageHistory.Save(tx, plaintext);
 
-                EncryptedMessageHistory.Save(tx, plaintext);
+            EncryptedOutbox.Insert(
+                tx,
+                new PendingEncryptedDelivery(
+                    conversationId.Value,
+                    recipientDeviceId.Value,
+                    sessionId,
+                    envelope.MessageId,
+                    false,
+                    EncryptedTransportCodec.Encode(
+                        new EncryptedTransportPayload(
+                            null, envelope))));
+        }
 
-                EncryptedOutbox.Insert(
-                    tx,
-                    new PendingEncryptedDelivery(
-                        conversationId.Value,
-                        recipientDeviceId.Value,
-                        sessionId,
-                        envelope.MessageId,
-                        false,
-                        EncryptedTransportCodec.Encode(
-                            new EncryptedTransportPayload(
-                                null, envelope))));
-            }
-
-            return envelope;
+        return envelope;
     }
 
     public byte[] Decrypt(

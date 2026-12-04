@@ -1,4 +1,4 @@
-﻿using UChat.Crypto.Protocol;
+using UChat.Crypto.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Security.Cryptography;
 using UChat.Crypto.Protocol;
 using Xunit;

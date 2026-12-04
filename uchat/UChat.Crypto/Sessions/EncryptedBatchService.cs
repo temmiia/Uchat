@@ -1,4 +1,4 @@
-﻿using System.Runtime.Versioning;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using UChat.Crypto.Identity;
 using UChat.Crypto.Protocol;
