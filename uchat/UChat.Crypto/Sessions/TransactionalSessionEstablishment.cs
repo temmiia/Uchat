@@ -1,4 +1,4 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using UChat.Crypto.Identity;
@@ -40,7 +40,23 @@ public sealed class TransactionalSessionEstablishment(
         Guid? conversationId = null)
     {
         return store.Execute(tx =>
-        {
+            InitiateInTransaction(
+                tx, sender, senderDevice,
+                expectedRecipient, recipient,
+                trustedRecipientIdentity, plaintext,
+                conversationId));
+    }
+
+    internal static InitialEncryptedMessage InitiateInTransaction(
+        TransactionalCryptoStore.CryptoTransaction tx,
+        LocalEncryptionDevice sender,
+        EncryptionDeviceResponse senderDevice,
+        DeviceAddress expectedRecipient,
+        PreKeyBundleResponse recipient,
+        string trustedRecipientIdentity,
+        byte[] plaintext,
+        Guid? conversationId)
+    {
             var result = SessionEstablishment.Initiate(
                 sender,
                 senderDevice,
@@ -100,7 +116,6 @@ public sealed class TransactionalSessionEstablishment(
             }
 
             return result.Message;
-        });
     }
 
     public byte[] Accept(
@@ -290,6 +305,7 @@ public sealed class TransactionalSessionEstablishment(
         }
     }
 }
+
 
 
 

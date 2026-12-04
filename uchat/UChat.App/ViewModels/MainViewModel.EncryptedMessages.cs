@@ -1,4 +1,4 @@
-using UChat.Crypto.Protocol;
+﻿using UChat.Crypto.Protocol;
 using System;
 using System.Threading.Tasks;
 
@@ -38,50 +38,36 @@ public partial class MainViewModel
         var devices = await service.GetDevicesAsync(
             profile.AccountId, ct);
 
-        foreach (var registeredDevice in devices)
-        {
-            var deviceTrust = await service.CheckTrustAsync(
-                registeredDevice, ct);
-
-            Console.WriteLine(
-                $"Device: {registeredDevice.DeviceId} | " +
-                $"{registeredDevice.DeviceName} | " +
-                $"Trust: {deviceTrust}");
-        }
-
-        var trustedDevices =
-            new System.Collections.Generic.List<
-                UChat.Crypto.Protocol.EncryptionDeviceResponse>();
+        var trustedDeviceIds =
+            new System.Collections.Generic.List<Guid>();
 
         foreach (var candidate in devices)
         {
-            var candidateTrust =
-                await service.CheckTrustAsync(candidate, ct);
+            if (candidate.AccountId != profile.AccountId)
+                throw new InvalidOperationException(
+                    "Recipient account mismatch.");
 
-            if (candidateTrust ==
+            var trust = await service.CheckTrustAsync(
+                candidate, ct);
+
+            if (trust !=
                 UChat.Crypto.Identity.IdentityTrustStatus.Trusted)
             {
-                trustedDevices.Add(candidate);
+                throw new InvalidOperationException(
+                    $"Verify encryption keys for {candidate.DeviceName}.");
             }
+
+            trustedDeviceIds.Add(candidate.DeviceId);
         }
 
-        if (trustedDevices.Count != 1)
+        if (trustedDeviceIds.Count == 0)
             throw new InvalidOperationException(
-                $"Expected one trusted device, found {trustedDevices.Count}.");
+                "Recipient has no encryption devices.");
 
-        var device = trustedDevices[0];
-
-        var trust = await service.CheckTrustAsync(
-            device, ct);
-
-        if (trust != UChat.Crypto.Identity.IdentityTrustStatus.Trusted)
-            throw new InvalidOperationException(
-                "Verify recipient encryption keys first.");
-
-        await service.QueueMessageAsync(
+        await service.QueueMessagesAsync(
             conversationId,
             profile.AccountId,
-            device.DeviceId,
+            trustedDeviceIds,
             content,
             ct,
             operation,
@@ -109,6 +95,7 @@ public partial class MainViewModel
         };
     }
 }
+
 
 
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -153,7 +153,7 @@ public sealed class EncryptedChatService
             ct);
     }
 
-    public async Task<Guid> QueueMessageAsync(
+    public Task<Guid> QueueMessageAsync(
         Guid conversationId,
         string recipientAccountId,
         Guid recipientDeviceId,
@@ -163,9 +163,27 @@ public sealed class EncryptedChatService
             EncryptedChatOperation.Message,
         Guid? targetMessageId = null)
     {
-        await Gate.WaitAsync(ct);
+        return QueueMessagesAsync(
+            conversationId,
+            recipientAccountId,
+            new[] { recipientDeviceId },
+            text,
+            ct,
+            operation,
+            targetMessageId);
+    }
 
-        byte[]? plaintext = null;
+    public async Task<Guid> QueueMessagesAsync(
+        Guid conversationId,
+        string recipientAccountId,
+        IReadOnlyList<Guid> recipientDeviceIds,
+        string text,
+        CancellationToken ct = default,
+        EncryptedChatOperation operation =
+            EncryptedChatOperation.Message,
+        Guid? targetMessageId = null)
+    {
+        await Gate.WaitAsync(ct);
 
         try
         {
@@ -173,13 +191,12 @@ public sealed class EncryptedChatService
 
             using var device = await GetDeviceAsync(ct);
 
-            var address = new DeviceAddress(
-                recipientAccountId,
-                recipientDeviceId);
-
-            var trustedIdentity =
-                await _trust.RequireTrustedAsync(
-                    address, ct);
+            if (recipientDeviceIds.Count == 0 ||
+                recipientDeviceIds.Count > 10)
+            {
+                throw new InvalidOperationException(
+                    "Invalid recipient device count.");
+            }
 
             var revision = 0L;
 
@@ -187,7 +204,8 @@ public sealed class EncryptedChatService
             {
                 var original = System.Linq.Enumerable.FirstOrDefault(
                     LoadHistory(conversationId),
-                    x => x.Content.ClientMessageId == targetMessageId);
+                    x => x.Content.ClientMessageId ==
+                        targetMessageId);
 
                 if (original is null ||
                     original.Content.SenderAccountId != _accountId ||
@@ -203,15 +221,76 @@ public sealed class EncryptedChatService
                 revision = checked(original.Revision + 1);
             }
 
-            var clientMessageId = Guid.NewGuid();
+            var targets = new List<EncryptedBatchTarget>();
+
+            var uniqueDevices = new HashSet<Guid>();
+
+            foreach (var recipientDeviceId in recipientDeviceIds)
+            {
+                ct.ThrowIfCancellationRequested();
+                EnsureSession();
+
+                if (recipientDeviceId == Guid.Empty ||
+                    recipientDeviceId == device.Address.DeviceId ||
+                    !uniqueDevices.Add(recipientDeviceId))
+                {
+                    throw new InvalidOperationException(
+                        "Invalid recipient device.");
+                }
+
+                var address = new DeviceAddress(
+                    recipientAccountId,
+                    recipientDeviceId);
+
+                var trustedIdentity =
+                    await _trust.RequireTrustedAsync(
+                        address, ct);
+
+                var binding = _sessions.Find(
+                    conversationId,
+                    device.Address.DeviceId,
+                    recipientDeviceId);
+
+                PreKeyBundleResponse? bundle = null;
+
+                if (binding is null)
+                {
+                    bundle = await _api.ClaimBundleAsync(
+                        recipientAccountId,
+                        recipientDeviceId,
+                        ct);
+                }
+                else if (binding.PeerAccountId != recipientAccountId)
+                {
+                    throw new CryptographicException(
+                        "Session recipient mismatch.");
+                }
+
+                targets.Add(new EncryptedBatchTarget(
+                    address,
+                    trustedIdentity,
+                    binding?.SessionId,
+                    bundle));
+            }
+
+            var name = Environment.MachineName;
+
+            if (name.Length > 128)
+                name = name[..128];
+
+            var sender = await _api.RegisterDeviceAsync(
+                device.CreateRegistration(name), ct);
+
+            EnsureSession();
+            ct.ThrowIfCancellationRequested();
 
             var content = new EncryptedChatContent(
                 conversationId,
-                clientMessageId,
+                Guid.NewGuid(),
                 _accountId,
                 device.Address.DeviceId,
                 recipientAccountId,
-                recipientDeviceId,
+                recipientDeviceIds[0],
                 text,
                 Version: operation ==
                     EncryptedChatOperation.Message ? 1 : 2,
@@ -219,64 +298,11 @@ public sealed class EncryptedChatService
                 TargetMessageId: targetMessageId,
                 Revision: revision);
 
-            plaintext =
-                EncryptedChatContentCodec.Encode(content);
-
-            var binding = _sessions.Find(
-                conversationId,
-                device.Address.DeviceId,
-                recipientDeviceId);
-
-            if (binding is null)
-            {
-                var bundle = await _api.ClaimBundleAsync(
-                    recipientAccountId,
-                    recipientDeviceId,
-                    ct);
-
-                var name = Environment.MachineName;
-
-                if (name.Length > 128)
-                    name = name[..128];
-
-                var sender =
-                    await _api.RegisterDeviceAsync(
-                        device.CreateRegistration(name),
-                        ct);
-
-                EnsureSession();
-
-                _setup.Initiate(
-                    device,
-                    sender,
-                    address,
-                    bundle,
-                    trustedIdentity,
-                    plaintext,
-                    conversationId);
-            }
-            else
-            {
-                if (binding.PeerAccountId != recipientAccountId)
-                    throw new CryptographicException(
-                        "Session recipient mismatch.");
-
-                EnsureSession();
-
-                _ratchet.Encrypt(
-                    binding.SessionId,
-                    plaintext,
-                    conversationId,
-                    recipientDeviceId);
-            }
-
-            return clientMessageId;
+            return new EncryptedBatchService(_store)
+                .Queue(device, sender, content, targets);
         }
         finally
         {
-            if (plaintext is not null)
-                CryptographicOperations.ZeroMemory(plaintext);
-
             Gate.Release();
         }
     }
@@ -451,6 +477,7 @@ public sealed class EncryptedChatService
         return _api.AcknowledgeAsync(deliveryId, ct);
     }
 }
+
 
 
 

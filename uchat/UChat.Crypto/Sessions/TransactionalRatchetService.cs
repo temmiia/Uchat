@@ -1,4 +1,4 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using UChat.Crypto.Protocol;
@@ -37,7 +37,18 @@ public sealed class TransactionalRatchetService(
         Guid? recipientDeviceId = null)
     {
         return store.Execute(tx =>
-        {
+            EncryptInTransaction(
+                tx, sessionId, plaintext,
+                conversationId, recipientDeviceId));
+    }
+
+    internal static EncryptedMessageEnvelope EncryptInTransaction(
+        TransactionalCryptoStore.CryptoTransaction tx,
+        Guid sessionId,
+        byte[] plaintext,
+        Guid? conversationId,
+        Guid? recipientDeviceId)
+    {
             using var session =
                 LoadSession(tx, sessionId);
 
@@ -79,7 +90,6 @@ public sealed class TransactionalRatchetService(
             }
 
             return envelope;
-        });
     }
 
     public byte[] Decrypt(
@@ -206,6 +216,7 @@ public sealed class TransactionalRatchetService(
         }
     }
 }
+
 
 
 

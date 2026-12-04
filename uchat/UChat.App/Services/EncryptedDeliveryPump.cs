@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,38 +59,69 @@ public sealed class EncryptedDeliveryPump
 
             var pending = _outbox.GetPending();
 
-            // Send initial handshakes before ordinary messages.
-            Array.Sort(pending, (a, b) =>
-                b.IsInitial.CompareTo(a.IsInitial));
-
             var sent = 0;
 
-            foreach (var delivery in pending)
+            var blockedSessions =
+                new System.Collections.Generic.HashSet<Guid>();
+
+            var ordered = System.Linq.Enumerable
+                .OrderByDescending(
+                    pending, x => x.IsInitial);
+
+            var deliveries = System.Linq.Enumerable
+                .ThenBy(ordered, x =>
+                    EncryptedTransportCodec
+                        .Decode(x.Payload)
+                        .GetEnvelope()
+                        .Header.MessageNumber);
+
+            foreach (var delivery in deliveries)
             {
                 ct.ThrowIfCancellationRequested();
-
                 EnsureSession();
 
-                var receipt = await _api.SendDeliveryAsync(
-                    new SendEncryptedDeliveryRequest(
-                        delivery.MessageId,
-                        delivery.ConversationId,
-                        delivery.RecipientDeviceId,
-                        delivery.Payload),
-                    ct);
+                if (blockedSessions.Contains(delivery.SessionId))
+                    continue;
 
-                EnsureSession();
-
-                if (receipt.Id <= 0 ||
-                    receipt.MessageId != delivery.MessageId)
+                try
                 {
-                    throw new InvalidOperationException(
-                        "Invalid delivery receipt.");
+                    var receipt = await _api.SendDeliveryAsync(
+                        new SendEncryptedDeliveryRequest(
+                            delivery.MessageId,
+                            delivery.ConversationId,
+                            delivery.RecipientDeviceId,
+                            delivery.Payload),
+                        ct);
+
+                    EnsureSession();
+
+                    if (receipt.Id <= 0 ||
+                        receipt.MessageId != delivery.MessageId)
+                    {
+                        throw new InvalidOperationException(
+                            "Invalid delivery receipt.");
+                    }
+
+                    _outbox.Acknowledge(delivery);
+
+                    sent++;
                 }
+                catch (OperationCanceledException)
+                    when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    EnsureSession();
 
-                _outbox.Acknowledge(delivery);
+                    blockedSessions.Add(delivery.SessionId);
 
-                sent++;
+                    Console.WriteLine(
+                        $"Delivery deferred: " +
+                        $"{delivery.RecipientDeviceId} | " +
+                        $"{ex.Message}");
+                }
             }
 
             return sent;
@@ -101,3 +132,4 @@ public sealed class EncryptedDeliveryPump
         }
     }
 }
+

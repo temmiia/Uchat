@@ -1,4 +1,4 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
 using UChat.Crypto.Protocol;
@@ -28,7 +28,39 @@ public sealed class EncryptedMessageHistory(
             $"{Prefix}{content.ConversationId:N}.{content.ClientMessageId:N}";
 
         if (tx.Exists(key))
-            return;
+        {
+            var existingData = tx.Load(key)
+                ?? throw new CryptographicException(
+                    "Missing history record.");
+
+            try
+            {
+                var existing =
+                    JsonSerializer.Deserialize<EncryptedHistoryEntry>(
+                        existingData)
+                    ?? throw new CryptographicException(
+                        "Invalid history record.");
+
+                var normalized = content with
+                {
+                    RecipientDeviceId =
+                        existing.Content.RecipientDeviceId
+                };
+
+                if (existing.Content != normalized)
+                {
+                    throw new CryptographicException(
+                        "Conflicting logical message ID.");
+                }
+
+                return;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(
+                    existingData);
+            }
+        }
 
         var entry = new EncryptedHistoryEntry(
             content, DateTime.UtcNow);
@@ -79,4 +111,5 @@ public sealed class EncryptedMessageHistory(
         });
     }
 }
+
 
