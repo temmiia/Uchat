@@ -203,6 +203,7 @@ public sealed class UserProfileService
             MascotColor: user.MascotColor,
             MascotHat: user.MascotHat,
             AccentColor: user.AccentColor,
-            CustomPreferences: preferences);
+            CustomPreferences: preferences,
+            LastSeenAtUtc: user.LastSeenAtUtc);
     }
 }

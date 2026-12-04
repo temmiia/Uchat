@@ -40,6 +40,7 @@ public sealed class SearchUsersService
             user.DisplayName,
             user.AvatarUrl,
             user.Bio,
-            user.StatusMessage)).ToList();
+            user.StatusMessage,
+            LastSeenAtUtc: user.LastSeenAtUtc)).ToList();
     }
 }

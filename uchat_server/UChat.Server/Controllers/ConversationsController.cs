@@ -17,13 +17,22 @@ public sealed class ConversationsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly ChatEventPublisher _events;
+    private readonly UserPresenceTracker? _presenceTracker;
+    private readonly UserBlockService _blockService;
+    private readonly MessageStatusService _statusService;
 
     public ConversationsController(
         AppDbContext db,
-        ChatEventPublisher events)
+        ChatEventPublisher events,
+        UserPresenceTracker? presenceTracker = null,
+        UserBlockService? blockService = null,
+        MessageStatusService? statusService = null)
     {
         _db = db;
         _events = events;
+        _presenceTracker = presenceTracker;
+        _blockService = blockService ?? new UserBlockService(db);
+        _statusService = statusService ?? new MessageStatusService(db, events);
     }
 
     private string? CurrentAccountId =>
@@ -37,6 +46,14 @@ public sealed class ConversationsController : ControllerBase
         string Title,
         string[] MemberUsernames);
 
+    public sealed record MarkReadRequest(
+        Guid? MessageId = null,
+        DateTime? UpToUtc = null);
+
+    public sealed record MarkDeliveredRequest(
+        Guid[]? MessageIds = null,
+        DateTime? UpToUtc = null);
+
     public sealed record ConversationResponse(
         Guid ConversationId,
         string Type,
@@ -44,7 +61,16 @@ public sealed class ConversationsController : ControllerBase
         string? TargetUsername,
         string? MyRole = null,
         string? AvatarUrl = null,
-        string? TargetAvatarUrl = null);
+        string? TargetAvatarUrl = null,
+        int UnreadCount = 0,
+        DateTime? LastReadAtUtc = null,
+        Guid? LastReadMessageId = null,
+        bool IsTargetOnline = false,
+        DateTime? TargetLastSeenAtUtc = null,
+        bool IsBlockedByMe = false,
+        bool HasBlockedMe = false,
+        int PinnedMessageCount = 0,
+        PinnedMessageResponse? LatestPinnedMessage = null);
 
     [HttpGet]
     public async Task<IActionResult> GetMyConversations(
@@ -64,11 +90,25 @@ public sealed class ConversationsController : ControllerBase
             .OrderByDescending(c => c.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
-        var result = conversations
-            .Select(c => ToResponse(c, accountId))
-            .ToList();
+        var result = new List<ConversationResponse>(conversations.Count);
+        foreach (var conversation in conversations)
+        {
+            result.Add(await BuildResponseAsync(conversation, accountId, cancellationToken));
+        }
 
         return Ok(result);
+    }
+
+    [HttpGet("unread")]
+    public async Task<IActionResult> GetUnreadSummary(
+        CancellationToken cancellationToken)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        var summary = await _statusService.GetUnreadSummaryAsync(accountId, cancellationToken);
+        return Ok(summary);
     }
 
     [HttpPost("direct")]
@@ -109,6 +149,17 @@ public sealed class ConversationsController : ControllerBase
             {
                 error = "Cannot chat with yourself."
             });
+
+        if (await _blockService.IsBlockedBetweenAsync(accountId, target.AccountId, cancellationToken))
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    code = UserBlockService.BlockedErrorCode,
+                    error = UserBlockService.BlockedErrorMessage
+                });
+        }
 
         await using var transaction =
             await _db.Database.BeginTransactionAsync(
@@ -346,7 +397,161 @@ public sealed class ConversationsController : ControllerBase
         if (conversation is null)
             return NotFound();
 
-        return Ok(ToResponse(conversation, accountId));
+        return Ok(await BuildResponseAsync(conversation, accountId, cancellationToken));
+    }
+
+    [HttpPost("{conversationId:guid}/read")]
+    public async Task<IActionResult> MarkAsRead(
+        Guid conversationId,
+        [FromBody] MarkReadRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        try
+        {
+            var result = await _statusService.MarkConversationAsReadAsync(
+                conversationId,
+                accountId,
+                request?.MessageId,
+                request?.UpToUtc,
+                cancellationToken);
+
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpPost("{conversationId:guid}/delivered")]
+    public async Task<IActionResult> MarkAsDelivered(
+        Guid conversationId,
+        [FromBody] MarkDeliveredRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        try
+        {
+            var result = await _statusService.MarkMessagesDeliveredAsync(
+                conversationId,
+                accountId,
+                request?.MessageIds,
+                request?.UpToUtc,
+                cancellationToken);
+
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("{conversationId:guid}/pins")]
+    public async Task<IActionResult> GetPinnedMessages(
+        Guid conversationId,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        try
+        {
+            var pins = await _statusService.GetPinnedMessagesAsync(
+                conversationId,
+                accountId,
+                cancellationToken);
+
+            return Ok(pins);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+    }
+
+    [HttpPost("{conversationId:guid}/pins/{messageId:guid}")]
+    public async Task<IActionResult> PinMessage(
+        Guid conversationId,
+        Guid messageId,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        try
+        {
+            var pin = await _statusService.PinMessageAsync(
+                conversationId,
+                messageId,
+                accountId,
+                cancellationToken);
+
+            return Ok(pin);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{conversationId:guid}/pins/{messageId:guid}")]
+    public async Task<IActionResult> UnpinMessage(
+        Guid conversationId,
+        Guid messageId,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        try
+        {
+            await _statusService.UnpinMessageAsync(
+                conversationId,
+                messageId,
+                accountId,
+                cancellationToken);
+
+            return NoContent();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     public sealed record EncryptionMemberResponse(
@@ -390,9 +595,10 @@ public sealed class ConversationsController : ControllerBase
         return Ok(members);
     }
 
-    private static ConversationResponse ToResponse(
+    private async Task<ConversationResponse> BuildResponseAsync(
         Conversation conversation,
-        string accountId)
+        string accountId,
+        CancellationToken cancellationToken)
     {
         var otherUser = conversation.Members
             .FirstOrDefault(
@@ -406,6 +612,36 @@ public sealed class ConversationsController : ControllerBase
             ? otherUser?.AvatarUrl
             : null;
 
+        var unreadCount = await _statusService.GetUnreadCountAsync(
+            conversation.ConversationId,
+            accountId,
+            membership?.LastReadAtUtc,
+            cancellationToken);
+
+        var pins = await _statusService.GetPinnedMessagesAsync(
+            conversation.ConversationId,
+            accountId,
+            cancellationToken);
+
+        var isTargetOnline = false;
+        DateTime? targetLastSeen = null;
+        var isBlockedByMe = false;
+        var hasBlockedMe = false;
+
+        if (conversation.Type == ConversationType.Direct && otherUser is not null)
+        {
+            isTargetOnline = _presenceTracker is not null &&
+                             await _presenceTracker.IsUserOnlineAsync(otherUser.UserName);
+            targetLastSeen = isTargetOnline
+                ? DateTime.UtcNow
+                : (_presenceTracker?.GetLastSeenAtUtc(otherUser.UserName) ?? otherUser.LastSeenAtUtc);
+
+            (isBlockedByMe, hasBlockedMe) = await _blockService.GetBlockStateAsync(
+                accountId,
+                otherUser.AccountId,
+                cancellationToken);
+        }
+
         return new ConversationResponse(
             conversation.ConversationId,
             conversation.Type.ToString(),
@@ -417,7 +653,16 @@ public sealed class ConversationsController : ControllerBase
                 : null,
             membership?.Role.ToString(),
             targetAvatar,
-            targetAvatar);
+            targetAvatar,
+            unreadCount,
+            membership?.LastReadAtUtc,
+            membership?.LastReadMessageId,
+            isTargetOnline,
+            targetLastSeen,
+            isBlockedByMe,
+            hasBlockedMe,
+            pins.Count,
+            pins.FirstOrDefault());
     }
 }
 

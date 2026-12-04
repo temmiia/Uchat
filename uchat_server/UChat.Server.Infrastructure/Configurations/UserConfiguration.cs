@@ -76,6 +76,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.CustomPreferences)
             .HasMaxLength(4096);
 
+        // Last seen timestamp (UTC)
+        builder.Property(u => u.LastSeenAtUtc);
+
         // Account creation timestamp
         builder.Property(u => u.CreatedAtUtc)
             .IsRequired();

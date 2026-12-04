@@ -40,6 +40,10 @@ public class ConversationMember
 
     public DateTime JoinedAtUtc { get; private init; } = DateTime.UtcNow;
 
+    public DateTime? LastDeliveredAtUtc { get; set; }
+    public DateTime? LastReadAtUtc { get; set; }
+    public Guid? LastReadMessageId { get; set; }
+
     // Navigation properties
     public Conversation Conversation { get; set; } = null!;
     public User User { get; set; } = null!;

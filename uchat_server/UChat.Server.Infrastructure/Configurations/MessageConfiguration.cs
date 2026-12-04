@@ -26,10 +26,16 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
             .HasMaxLength(4096)
             .IsRequired();
 
+        builder.Property(m => m.ReplyToMessageId);
+
         builder.Property(m => m.CreatedAtUtc)
             .IsRequired();
 
         builder.Property(m => m.ServerReceivedAtUtc);
+
+        builder.Property(m => m.DeliveredAtUtc);
+
+        builder.Property(m => m.ReadAtUtc);
 
         builder.Property(m => m.EditedAtUtc);
 
@@ -59,5 +65,11 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
             .WithMany(u => u.Messages)
             .HasForeignKey(m => m.SenderAccountId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Optional reply reference (preserve message if parent is removed)
+        builder.HasOne(m => m.ReplyToMessage)
+            .WithMany()
+            .HasForeignKey(m => m.ReplyToMessageId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

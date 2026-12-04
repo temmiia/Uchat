@@ -28,6 +28,10 @@ public class ConversationMemberConfiguration : IEntityTypeConfiguration<Conversa
         builder.Property(m => m.JoinedAtUtc)
             .IsRequired();
 
+        builder.Property(m => m.LastDeliveredAtUtc);
+        builder.Property(m => m.LastReadAtUtc);
+        builder.Property(m => m.LastReadMessageId);
+
         // A user can only join a conversation once
         builder.HasIndex(m => new { m.ConversationId, m.AccountId })
             .IsUnique();

@@ -95,6 +95,7 @@ public sealed class AuthController : ControllerBase
     [EnableRateLimiting("auth-login")]
     public async Task<ActionResult<LoginResponse>> Login(
         [FromBody] LoginRequest request,
+        [FromServices] AppDbContext db,
         [FromServices] AccountSessionService sessionService,
         [FromServices] TwoFactorService twoFactorService,
         CancellationToken cancellationToken)
@@ -153,6 +154,9 @@ public sealed class AuthController : ControllerBase
         HttpContext.Connection.RemoteIpAddress?.ToString(),
         Request.Headers.UserAgent.ToString(),
         cancellationToken);
+
+        user.LastSeenAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
 
         var token = _jwtTokenService.GenerateToken(
             user,

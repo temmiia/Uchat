@@ -231,7 +231,10 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<ChatEventPublisher>();
+builder.Services.AddScoped<UserBlockService>();
+builder.Services.AddScoped<MessageStatusService>();
 builder.Services.AddSingleton<UserPresenceTracker>();
+builder.Services.AddSingleton<TypingTracker>();
 
 builder.Services.AddRateLimiter(options =>
 {

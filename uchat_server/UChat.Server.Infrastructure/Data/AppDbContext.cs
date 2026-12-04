@@ -41,9 +41,12 @@ public class AppDbContext : DbContext
     public DbSet<AccountSession> AccountSessions =>
     Set<AccountSession>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMember> Members => Set<ConversationMember>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<PinnedMessage> PinnedMessages => Set<PinnedMessage>();
+    public DbSet<MessageReceipt> MessageReceipts => Set<MessageReceipt>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -76,9 +79,12 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(
             new AccountSessionConfiguration());
         modelBuilder.ApplyConfiguration(new UserConfiguration());
+        modelBuilder.ApplyConfiguration(new UserBlockConfiguration());
         modelBuilder.ApplyConfiguration(new ConversationConfiguration());
         modelBuilder.ApplyConfiguration(new ConversationMemberConfiguration());
         modelBuilder.ApplyConfiguration(new MessageConfiguration());
+        modelBuilder.ApplyConfiguration(new PinnedMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new MessageReceiptConfiguration());
 
         modelBuilder.Entity<AccountSecurity>(entity =>
 {

@@ -6,4 +6,6 @@ public sealed record UserSearchResult(
     string DisplayName,
     string? AvatarUrl,
     string? Bio,
-    string? StatusMessage = null);
+    string? StatusMessage = null,
+    bool IsOnline = false,
+    DateTime? LastSeenAtUtc = null);

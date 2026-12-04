@@ -20,18 +20,24 @@ public sealed class UsersController : ControllerBase
     private readonly SearchUsersService _searchUsersService;
     private readonly UserProfileService _userProfileService;
     private readonly ChatEventPublisher _chatEventPublisher;
+    private readonly UserPresenceTracker? _presenceTracker;
+    private readonly UserBlockService? _blockService;
     private readonly ILogger<UsersController> _logger;
 
     public UsersController(
         SearchUsersService searchUsersService,
         UserProfileService userProfileService,
         ChatEventPublisher chatEventPublisher,
-        ILogger<UsersController> logger)
+        ILogger<UsersController> logger,
+        UserPresenceTracker? presenceTracker = null,
+        UserBlockService? blockService = null)
     {
         _searchUsersService = searchUsersService;
         _userProfileService = userProfileService;
         _chatEventPublisher = chatEventPublisher;
         _logger = logger;
+        _presenceTracker = presenceTracker;
+        _blockService = blockService;
     }
 
     private string? CurrentAccountId =>
@@ -51,7 +57,149 @@ public sealed class UsersController : ControllerBase
         }
 
         var results = await _searchUsersService.SearchAsync(query, limit, cancellationToken);
-        return Ok(results);
+        if (_presenceTracker is null || results.Count == 0)
+        {
+            return Ok(results);
+        }
+
+        var enriched = new List<UserSearchResult>(results.Count);
+        foreach (var item in results)
+        {
+            var isOnline = await _presenceTracker.IsUserOnlineAsync(item.UserName);
+            var lastSeen = isOnline ? DateTime.UtcNow : (_presenceTracker.GetLastSeenAtUtc(item.UserName) ?? item.LastSeenAtUtc);
+            enriched.Add(item with { IsOnline = isOnline, LastSeenAtUtc = lastSeen });
+        }
+
+        return Ok(enriched);
+    }
+
+    [HttpGet("blocks")]
+    public async Task<ActionResult<IReadOnlyList<BlockedUserResponse>>> GetBlockedUsers(
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Unauthorized();
+        }
+
+        if (_blockService is null)
+        {
+            return Ok(Array.Empty<BlockedUserResponse>());
+        }
+
+        var blocked = await _blockService.GetBlockedUsersAsync(accountId, cancellationToken);
+        return Ok(blocked);
+    }
+
+    [HttpPost("{username}/block")]
+    [HttpPost("blocks/{username}")]
+    public async Task<ActionResult<BlockedUserResponse>> BlockUser(
+        [FromRoute] string username,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Unauthorized();
+        }
+
+        if (_blockService is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        try
+        {
+            var result = await _blockService.BlockByUsernameAsync(accountId, username, cancellationToken);
+            await _chatEventPublisher.PublishUserBlockChangedAsync(
+                accountId,
+                result.AccountId,
+                result.Username,
+                true,
+                cancellationToken);
+
+            _logger.LogInformation("Account {AccountId} blocked user {TargetAccountId}", accountId, result.AccountId);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{username}/block")]
+    [HttpDelete("blocks/{username}")]
+    public async Task<IActionResult> UnblockUser(
+        [FromRoute] string username,
+        CancellationToken cancellationToken = default)
+    {
+        var accountId = CurrentAccountId;
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Unauthorized();
+        }
+
+        if (_blockService is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        try
+        {
+            var (removed, targetAccountId, targetUsername) =
+                await _blockService.UnblockByUsernameAsync(accountId, username, cancellationToken);
+
+            if (removed && targetAccountId is not null && targetUsername is not null)
+            {
+                await _chatEventPublisher.PublishUserBlockChangedAsync(
+                    accountId,
+                    targetAccountId,
+                    targetUsername,
+                    false,
+                    cancellationToken);
+
+                _logger.LogInformation("Account {AccountId} unblocked user {TargetAccountId}", accountId, targetAccountId);
+            }
+
+            return NoContent();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("{username}/presence")]
+    public async Task<ActionResult<UserPresenceResponse>> GetUserPresence(
+        [FromRoute] string username,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return BadRequest(new { error = "Username cannot be empty." });
+        }
+
+        var profile = await _userProfileService.GetProfileByUsernameAsync(username, cancellationToken);
+        if (profile is null)
+        {
+            return NotFound(new { error = $"User '{username}' was not found." });
+        }
+
+        var isOnline = _presenceTracker is not null && await _presenceTracker.IsUserOnlineAsync(profile.Username);
+        var lastSeen = isOnline
+            ? DateTime.UtcNow
+            : (_presenceTracker?.GetLastSeenAtUtc(profile.Username) ?? profile.LastSeenAtUtc);
+
+        return Ok(new UserPresenceResponse(profile.AccountId, profile.Username, isOnline, lastSeen));
     }
 
     [HttpGet("profile")]
@@ -71,7 +219,7 @@ public sealed class UsersController : ControllerBase
             return NotFound(new { error = "User profile not found." });
         }
 
-        return Ok(profile);
+        return Ok(await EnrichProfileAsync(profile, accountId, cancellationToken));
     }
 
     [HttpGet("{username}")]
@@ -90,7 +238,36 @@ public sealed class UsersController : ControllerBase
             return NotFound(new { error = $"User '{username}' was not found." });
         }
 
-        return Ok(profile);
+        return Ok(await EnrichProfileAsync(profile, CurrentAccountId, cancellationToken));
+    }
+
+    private async Task<UserProfileResponse> EnrichProfileAsync(
+        UserProfileResponse profile,
+        string? viewerAccountId,
+        CancellationToken cancellationToken)
+    {
+        var isOnline = _presenceTracker is not null && await _presenceTracker.IsUserOnlineAsync(profile.Username);
+        var lastSeen = isOnline
+            ? DateTime.UtcNow
+            : (_presenceTracker?.GetLastSeenAtUtc(profile.Username) ?? profile.LastSeenAtUtc);
+
+        var isBlockedByMe = false;
+        var hasBlockedMe = false;
+        if (_blockService is not null && !string.IsNullOrWhiteSpace(viewerAccountId))
+        {
+            (isBlockedByMe, hasBlockedMe) = await _blockService.GetBlockStateAsync(
+                viewerAccountId,
+                profile.AccountId,
+                cancellationToken);
+        }
+
+        return profile with
+        {
+            IsOnline = isOnline,
+            LastSeenAtUtc = lastSeen,
+            IsBlockedByMe = isBlockedByMe,
+            HasBlockedMe = hasBlockedMe
+        };
     }
 
     [HttpPut("profile")]

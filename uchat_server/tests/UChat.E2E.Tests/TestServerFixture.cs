@@ -178,11 +178,20 @@ public sealed class TestServerFixture : IAsyncDisposable
     {
         await StopAsync();
 
-        if (Directory.Exists(_directory))
+        if (!Directory.Exists(_directory))
+            return;
+
+        for (var attempt = 0; attempt < 20; attempt++)
         {
-            Directory.Delete(
-                _directory,
-                recursive: true);
+            try
+            {
+                Directory.Delete(_directory, recursive: true);
+                return;
+            }
+            catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 19)
+            {
+                await Task.Delay(50);
+            }
         }
     }
 

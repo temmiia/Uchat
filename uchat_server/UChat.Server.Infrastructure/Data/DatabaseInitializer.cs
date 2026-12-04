@@ -20,6 +20,7 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;", cancellationToken);
 
             await EnsureColumnsExistAsync(context, cancellationToken);
+            await EnsureFeatureColumnsAndTablesExistAsync(context, cancellationToken);
             await EnsureEncryptionTablesExistAsync(
                 context, cancellationToken);
             await EnsureAccountSessionsExistAsync(context, cancellationToken);
@@ -33,32 +34,7 @@ public static class DatabaseInitializer
 
     private static async Task EnsureColumnsExistAsync(AppDbContext context, CancellationToken cancellationToken)
     {
-        var existingColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var connection = context.Database.GetDbConnection();
-        var wasOpen = connection.State == System.Data.ConnectionState.Open;
-        if (!wasOpen)
-        {
-            await connection.OpenAsync(cancellationToken);
-        }
-
-        try
-        {
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = "PRAGMA table_info(Users);";
-            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var colName = reader.GetString(1);
-                existingColumns.Add(colName);
-            }
-        }
-        finally
-        {
-            if (!wasOpen)
-            {
-                await connection.CloseAsync();
-            }
-        }
+        var existingColumns = await GetExistingColumnsAsync(context, "PRAGMA table_info(Users);", cancellationToken);
 
         var columnsToAdd = new[]
         {
@@ -67,7 +43,8 @@ public static class DatabaseInitializer
             "MascotColor",
             "MascotHat",
             "AccentColor",
-            "CustomPreferences"
+            "CustomPreferences",
+            "LastSeenAtUtc"
         };
 
         foreach (var colName in columnsToAdd)
@@ -82,6 +59,7 @@ public static class DatabaseInitializer
                     "MascotHat" => "ALTER TABLE Users ADD COLUMN MascotHat TEXT;",
                     "AccentColor" => "ALTER TABLE Users ADD COLUMN AccentColor TEXT;",
                     "CustomPreferences" => "ALTER TABLE Users ADD COLUMN CustomPreferences TEXT;",
+                    "LastSeenAtUtc" => "ALTER TABLE Users ADD COLUMN LastSeenAtUtc TEXT;",
                     _ => null
                 };
 
@@ -91,6 +69,150 @@ public static class DatabaseInitializer
                 }
             }
         }
+    }
+
+    private static async Task EnsureFeatureColumnsAndTablesExistAsync(
+        AppDbContext context,
+        CancellationToken ct)
+    {
+        var memberColumns = await GetExistingColumnsAsync(context, "PRAGMA table_info(Members);", ct);
+        if (!memberColumns.Contains("LastDeliveredAtUtc"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Members ADD COLUMN LastDeliveredAtUtc TEXT;", ct);
+        }
+
+        if (!memberColumns.Contains("LastReadAtUtc"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Members ADD COLUMN LastReadAtUtc TEXT;", ct);
+        }
+
+        if (!memberColumns.Contains("LastReadMessageId"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Members ADD COLUMN LastReadMessageId TEXT;", ct);
+        }
+
+        var messageColumns = await GetExistingColumnsAsync(context, "PRAGMA table_info(Messages);", ct);
+        if (!messageColumns.Contains("ReplyToMessageId"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Messages ADD COLUMN ReplyToMessageId TEXT;", ct);
+        }
+
+        if (!messageColumns.Contains("DeliveredAtUtc"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Messages ADD COLUMN DeliveredAtUtc TEXT;", ct);
+        }
+
+        if (!messageColumns.Contains("ReadAtUtc"))
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE Messages ADD COLUMN ReadAtUtc TEXT;", ct);
+        }
+
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TABLE IF NOT EXISTS UserBlocks (
+                BlockId TEXT NOT NULL PRIMARY KEY,
+                BlockerAccountId TEXT NOT NULL,
+                BlockedAccountId TEXT NOT NULL,
+                CreatedAtUtc TEXT NOT NULL,
+                FOREIGN KEY (BlockerAccountId)
+                    REFERENCES Users(AccountId)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (BlockedAccountId)
+                    REFERENCES Users(AccountId)
+                    ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS
+                IX_UserBlocks_BlockerAccountId_BlockedAccountId
+            ON UserBlocks(BlockerAccountId, BlockedAccountId);
+
+            CREATE INDEX IF NOT EXISTS
+                IX_UserBlocks_BlockedAccountId
+            ON UserBlocks(BlockedAccountId);
+
+            CREATE TABLE IF NOT EXISTS PinnedMessages (
+                PinId TEXT NOT NULL PRIMARY KEY,
+                ConversationId TEXT NOT NULL,
+                MessageId TEXT NOT NULL,
+                PinnedByAccountId TEXT NOT NULL,
+                PinnedAtUtc TEXT NOT NULL,
+                FOREIGN KEY (ConversationId)
+                    REFERENCES Conversations(ConversationId)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (PinnedByAccountId)
+                    REFERENCES Users(AccountId)
+                    ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS
+                IX_PinnedMessages_ConversationId_MessageId
+            ON PinnedMessages(ConversationId, MessageId);
+
+            CREATE INDEX IF NOT EXISTS
+                IX_PinnedMessages_ConversationId_PinnedAtUtc
+            ON PinnedMessages(ConversationId, PinnedAtUtc);
+
+            CREATE TABLE IF NOT EXISTS MessageReceipts (
+                Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                ConversationId TEXT NOT NULL,
+                MessageId TEXT NOT NULL,
+                AccountId TEXT NOT NULL,
+                DeliveredAtUtc TEXT NULL,
+                ReadAtUtc TEXT NULL,
+                FOREIGN KEY (ConversationId)
+                    REFERENCES Conversations(ConversationId)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (AccountId)
+                    REFERENCES Users(AccountId)
+                    ON DELETE CASCADE
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS
+                IX_MessageReceipts_ConversationId_MessageId_AccountId
+            ON MessageReceipts(ConversationId, MessageId, AccountId);
+
+            CREATE INDEX IF NOT EXISTS
+                IX_MessageReceipts_ConversationId_AccountId
+            ON MessageReceipts(ConversationId, AccountId);
+            """, ct);
+
+        await transaction.CommitAsync(ct);
+    }
+
+    private static async Task<HashSet<string>> GetExistingColumnsAsync(
+        AppDbContext context,
+        string pragmaSql,
+        CancellationToken ct)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var connection = context.Database.GetDbConnection();
+        var wasOpen = connection.State == System.Data.ConnectionState.Open;
+        if (!wasOpen)
+        {
+            await connection.OpenAsync(ct);
+        }
+
+        try
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = pragmaSql;
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                existing.Add(reader.GetString(1));
+            }
+        }
+        finally
+        {
+            if (!wasOpen)
+            {
+                await connection.CloseAsync();
+            }
+        }
+
+        return existing;
     }
 
     private static async Task EnsureAccountSessionsExistAsync(

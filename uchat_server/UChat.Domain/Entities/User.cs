@@ -57,6 +57,7 @@ public class User
     public string? MascotHat { get; set; }
     public string? AccentColor { get; set; }
     public string? CustomPreferences { get; set; }
+    public DateTime? LastSeenAtUtc { get; set; }
 
     public DateTime CreatedAtUtc { get; private init; } = DateTime.UtcNow;
     public DateTime? UpdatedAtUtc { get; set; }

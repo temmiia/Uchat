@@ -46,6 +46,8 @@ public sealed class EfMessageRepository : IMessageRepository
         var query = _context.Messages
             .AsNoTracking()
             .Include(m => m.Sender)
+            .Include(m => m.ReplyToMessage)
+                .ThenInclude(r => r!.Sender)
             .Where(m =>
                 m.ConversationId == conversationId
                 && !m.IsDeleted);
@@ -89,12 +91,23 @@ public sealed class EfMessageRepository : IMessageRepository
                 await _context.Entry(local).Reference(m => m.Sender).LoadAsync(cancellationToken);
             }
 
+            if (local.ReplyToMessageId.HasValue && local.ReplyToMessage == null)
+            {
+                await _context.Entry(local).Reference(m => m.ReplyToMessage).LoadAsync(cancellationToken);
+                if (local.ReplyToMessage != null && local.ReplyToMessage.Sender == null)
+                {
+                    await _context.Entry(local.ReplyToMessage).Reference(r => r.Sender).LoadAsync(cancellationToken);
+                }
+            }
+
             return local;
         }
 
         return await _context.Messages
             .AsNoTracking()
             .Include(m => m.Sender)
+            .Include(m => m.ReplyToMessage)
+                .ThenInclude(r => r!.Sender)
             .FirstOrDefaultAsync(
                 m => m.MessageId == messageId,
                 cancellationToken);
@@ -114,6 +127,8 @@ public sealed class EfMessageRepository : IMessageRepository
         return _context.Messages
             .AsNoTracking()
             .Include(m => m.Sender)
+            .Include(m => m.ReplyToMessage)
+                .ThenInclude(r => r!.Sender)
             .FirstOrDefaultAsync(
                 m => m.ConversationId == conversationId
                      && m.SenderAccountId == senderAccountId

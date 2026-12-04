@@ -18,7 +18,8 @@ public sealed class MessageService
         string content,
         string? clientMessageId = null,
         DateTime? clientCreatedAtUtc = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? replyToMessageId = null)
     {
         if (conversationId == Guid.Empty)
         {
@@ -61,6 +62,26 @@ public sealed class MessageService
             }
         }
 
+        // Validate reply target belongs to the same conversation and is not deleted
+        if (replyToMessageId.HasValue)
+        {
+            if (replyToMessageId.Value == Guid.Empty)
+            {
+                throw new ArgumentException("Invalid reply target message ID.", nameof(replyToMessageId));
+            }
+
+            var target = await _messageRepository.GetByIdAsync(replyToMessageId.Value, cancellationToken);
+            if (target is null || target.ConversationId != conversationId)
+            {
+                throw new KeyNotFoundException("Reply target message was not found in this conversation.");
+            }
+
+            if (target.IsDeleted)
+            {
+                throw new InvalidOperationException("Cannot reply to a deleted message.");
+            }
+        }
+
         // 2. Offline timestamp support: preserve client's creation timestamp if provided (prevent future dates)
         var serverNow = DateTime.UtcNow;
         var createdAt = clientCreatedAtUtc.HasValue && clientCreatedAtUtc.Value <= serverNow.AddMinutes(5)
@@ -72,7 +93,8 @@ public sealed class MessageService
             senderAccountId,
             content,
             clientMessageId,
-            createdAtUtc: createdAt)
+            createdAtUtc: createdAt,
+            replyToMessageId: replyToMessageId)
         {
             ServerReceivedAtUtc = serverNow
         };
@@ -265,5 +287,18 @@ public sealed class MessageService
             m.ClientMessageId,
             m.ServerReceivedAtUtc,
             m.Sender?.DisplayName,
-            m.Sender?.AvatarUrl);
+            m.Sender?.AvatarUrl,
+            m.ReplyToMessageId,
+            m.ReplyToMessage is null
+                ? null
+                : new ReplyPreviewResponse(
+                    m.ReplyToMessage.MessageId,
+                    m.ReplyToMessage.SenderAccountId,
+                    m.ReplyToMessage.Sender?.DisplayName,
+                    m.ReplyToMessage.IsDeleted ? string.Empty : m.ReplyToMessage.Content,
+                    m.ReplyToMessage.IsDeleted,
+                    m.ReplyToMessage.CreatedAtUtc),
+            m.GetDeliveryStatus().ToString(),
+            m.DeliveredAtUtc,
+            m.ReadAtUtc);
 }

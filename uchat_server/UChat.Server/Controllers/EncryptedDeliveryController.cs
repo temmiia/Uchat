@@ -11,6 +11,7 @@ using UChat.Crypto.Protocol;
 using UChat.Domain.Entities;
 using UChat.Domain.Enums;
 using UChat.Infrastructure.Data;
+using UChat.Server.Services;
 
 namespace UChat.Server.Controllers;
 
@@ -24,9 +25,15 @@ public sealed class EncryptedDeliveryController(
     AppDbContext db,
     IWebHostEnvironment environment,
     IHubContext<ChatHub> hub,
-    ILogger<EncryptedDeliveryController> logger)
+    ILogger<EncryptedDeliveryController> logger,
+    UserBlockService? blockService = null,
+    MessageStatusService? statusService = null,
+    ChatEventPublisher? events = null)
     : ControllerBase
 {
+    private readonly UserBlockService _blockService = blockService ?? new UserBlockService(db);
+    private readonly MessageStatusService _statusService = statusService ?? new MessageStatusService(db, events ?? new ChatEventPublisher(hub));
+    private readonly ChatEventPublisher _events = events ?? new ChatEventPublisher(hub);
     private const int MaxPayloadLength = 131072;
     private const int MaxPendingMessages = 5000;
 
@@ -140,17 +147,31 @@ public sealed class EncryptedDeliveryController(
         if (recipient is null)
             return NotFound();
 
-        var allowed = await db.Conversations.AnyAsync(c =>
-            c.ConversationId == request.ConversationId &&
-            (c.Type == ConversationType.Direct ||
-             c.Type == ConversationType.Group) &&
-            c.Members.Any(m =>
-                m.AccountId == AccountId) &&
-            c.Members.Any(m =>
-                m.AccountId == recipient.AccountId), ct);
+        var conversation = await db.Conversations
+            .AsNoTracking()
+            .Where(c =>
+                c.ConversationId == request.ConversationId &&
+                (c.Type == ConversationType.Direct ||
+                 c.Type == ConversationType.Group) &&
+                c.Members.Any(m => m.AccountId == AccountId) &&
+                c.Members.Any(m => m.AccountId == recipient.AccountId))
+            .Select(c => new { c.ConversationId, c.Type })
+            .SingleOrDefaultAsync(ct);
 
-        if (!allowed)
+        if (conversation is null)
             return NotFound();
+
+        if (conversation.Type == ConversationType.Direct &&
+            await _blockService.IsBlockedBetweenAsync(AccountId, recipient.AccountId, ct))
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    code = UserBlockService.BlockedErrorCode,
+                    error = UserBlockService.BlockedErrorMessage
+                });
+        }
 
         var hash = Convert.ToHexString(
             SHA256.HashData(
@@ -206,6 +227,28 @@ public sealed class EncryptedDeliveryController(
                 .SendAsync(
                     "EncryptedDeliveryAvailable",
                     CancellationToken.None);
+
+            var recipientMember = await db.Members
+                .AsNoTracking()
+                .FirstOrDefaultAsync(m =>
+                    m.ConversationId == request.ConversationId &&
+                    m.AccountId == recipient.AccountId,
+                    CancellationToken.None);
+
+            if (recipientMember is not null)
+            {
+                var unread = await _statusService.GetUnreadCountAsync(
+                    request.ConversationId,
+                    recipient.AccountId,
+                    recipientMember.LastReadAtUtc,
+                    CancellationToken.None);
+
+                await _events.PublishUnreadCountChangedAsync(
+                    request.ConversationId,
+                    unread,
+                    recipient.AccountId,
+                    CancellationToken.None);
+            }
         }
         catch (Exception ex)
         {
@@ -306,6 +349,30 @@ public sealed class EncryptedDeliveryController(
         }
 
         await transaction.CommitAsync(ct);
+
+        try
+        {
+            var senderAccountId = await db.EncryptionDevices
+                .AsNoTracking()
+                .Where(d => d.DeviceId == delivery.SenderDeviceId)
+                .Select(d => d.AccountId)
+                .FirstOrDefaultAsync(CancellationToken.None);
+
+            if (!string.IsNullOrWhiteSpace(senderAccountId))
+            {
+                await _statusService.MarkEncryptedDeliveryAcknowledgedAsync(
+                    delivery,
+                    AccountId,
+                    senderAccountId,
+                    CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Encrypted delivery status notification failed.");
+        }
 
         return NoContent();
     }

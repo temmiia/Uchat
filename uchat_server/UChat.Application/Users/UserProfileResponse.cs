@@ -13,4 +13,8 @@ public sealed record UserProfileResponse(
     string? MascotColor = null,
     string? MascotHat = null,
     string? AccentColor = null,
-    Dictionary<string, string?>? CustomPreferences = null);
+    Dictionary<string, string?>? CustomPreferences = null,
+    bool IsOnline = false,
+    DateTime? LastSeenAtUtc = null,
+    bool IsBlockedByMe = false,
+    bool HasBlockedMe = false);
