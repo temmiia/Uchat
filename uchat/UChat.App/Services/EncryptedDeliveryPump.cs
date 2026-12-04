@@ -68,16 +68,7 @@ public sealed class EncryptedDeliveryPump
             var blockedSessions =
                 new System.Collections.Generic.HashSet<Guid>();
 
-            var ordered = System.Linq.Enumerable
-                .OrderByDescending(
-                    pending, x => x.IsInitial);
-
-            var deliveries = System.Linq.Enumerable
-                .ThenBy(ordered, x =>
-                    EncryptedTransportCodec
-                        .Decode(x.Payload)
-                        .GetEnvelope()
-                        .Header.MessageNumber);
+            var deliveries = pending;
 
             foreach (var delivery in deliveries)
             {
@@ -137,5 +128,6 @@ public sealed class EncryptedDeliveryPump
         }
     }
 }
+
 
 

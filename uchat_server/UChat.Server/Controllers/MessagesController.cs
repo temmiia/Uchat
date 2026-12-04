@@ -1,4 +1,4 @@
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -119,6 +119,17 @@ public sealed class MessagesController : ControllerBase
         [FromBody] SendMessageRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!IsPlaintextAllowed())
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    code = "E2EE_REQUIRED",
+                    error = PlaintextMessagePolicy.Error
+                });
+        }
+
         var accountId = GetCurrentAccountId();
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -191,6 +202,17 @@ public sealed class MessagesController : ControllerBase
         [FromBody] EditMessageRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!IsPlaintextAllowed())
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    code = "E2EE_REQUIRED",
+                    error = PlaintextMessagePolicy.Error
+                });
+        }
+
         var accountId = GetCurrentAccountId();
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -253,6 +275,17 @@ public sealed class MessagesController : ControllerBase
         [FromRoute] Guid messageId,
         CancellationToken cancellationToken = default)
     {
+        if (!IsPlaintextAllowed())
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    code = "E2EE_REQUIRED",
+                    error = PlaintextMessagePolicy.Error
+                });
+        }
+
         var accountId = GetCurrentAccountId();
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -300,6 +333,15 @@ public sealed class MessagesController : ControllerBase
         }
     }
 
+    private bool IsPlaintextAllowed()
+    {
+        var services = HttpContext.RequestServices;
+
+        return PlaintextMessagePolicy.IsAllowed(
+            services.GetRequiredService<IConfiguration>(),
+            services.GetRequiredService<IWebHostEnvironment>());
+    }
+
     private string? GetCurrentAccountId() =>
         User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
         ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -315,3 +357,4 @@ public sealed class MessagesController : ControllerBase
                      m.AccountId == accountId,
                 cancellationToken);
 }
+

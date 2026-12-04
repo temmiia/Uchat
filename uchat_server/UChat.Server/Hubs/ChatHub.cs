@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -48,6 +48,21 @@ public sealed class ChatHub : Hub
         ?? Context.User?.FindFirstValue(
             "unique_name")
         ?? Context.User?.Identity?.Name;
+
+    private void EnsurePlaintextAllowed()
+    {
+        var services = Context.GetHttpContext()?.RequestServices
+            ?? throw new HubException(
+                PlaintextMessagePolicy.Error);
+
+        if (!PlaintextMessagePolicy.IsAllowed(
+                services.GetRequiredService<IConfiguration>(),
+                services.GetRequiredService<IWebHostEnvironment>()))
+        {
+            throw new HubException(
+                PlaintextMessagePolicy.Error);
+        }
+    }
 
     private void EnsureNotExpired()
     {
@@ -192,6 +207,7 @@ public sealed class ChatHub : Hub
         DateTime? createdAtUtc = null)
     {
         EnsureNotExpired();
+        EnsurePlaintextAllowed();
         var accountId = AccountId;
 
         if (string.IsNullOrWhiteSpace(accountId))
@@ -258,6 +274,7 @@ public sealed class ChatHub : Hub
         string newContent)
     {
         EnsureNotExpired();
+        EnsurePlaintextAllowed();
         var accountId = Context.User?.FindFirst(
             JwtRegisteredClaimNames.Sub)?.Value;
 
@@ -328,6 +345,7 @@ public sealed class ChatHub : Hub
         Guid messageId)
     {
         EnsureNotExpired();
+        EnsurePlaintextAllowed();
         var accountId = Context.User?.FindFirst(
             JwtRegisteredClaimNames.Sub)?.Value;
 
@@ -474,3 +492,4 @@ public sealed class ChatHub : Hub
         }
     }
 }
+

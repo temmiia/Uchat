@@ -1,3 +1,9 @@
+﻿using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Http.Connections.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Hosting;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.Features;
@@ -477,7 +483,66 @@ public class ChatHubTests
             new Dictionary<object, object?>();
 
         public override IFeatureCollection Features { get; } =
-            new FeatureCollection();
+            CreateTestFeatures();
+
+        
+        private static IFeatureCollection CreateTestFeatures()
+        {
+            var configuration = new ConfigurationBuilder()
+                .AddInMemoryCollection(
+                    new Dictionary<string, string?>
+                    {
+                        ["E2ee:AllowLegacyPlaintextTests"] = "true"
+                    })
+                .Build();
+
+            var services = new ServiceCollection()
+                .AddSingleton<IConfiguration>(configuration)
+                .AddSingleton<IWebHostEnvironment>(
+                    new TestHostEnvironment())
+                .BuildServiceProvider();
+
+            var http = new DefaultHttpContext
+            {
+                RequestServices = services
+            };
+
+            var features = new FeatureCollection();
+
+            features.Set<IHttpContextFeature>(
+                new TestHttpContextFeature
+                {
+                    HttpContext = http
+                });
+
+            return features;
+        }
+
+        private sealed class TestHttpContextFeature
+            : IHttpContextFeature
+        {
+            public HttpContext? HttpContext { get; set; }
+        }
+
+        private sealed class TestHostEnvironment
+            : IWebHostEnvironment
+        {
+            public string EnvironmentName { get; set; } =
+                "Testing";
+
+            public string ApplicationName { get; set; } =
+                "UChat";
+
+            public string ContentRootPath { get; set; } = "";
+
+            public string WebRootPath { get; set; } = "";
+
+            public IFileProvider ContentRootFileProvider
+                { get; set; } = new NullFileProvider();
+
+            public IFileProvider WebRootFileProvider
+                { get; set; } = new NullFileProvider();
+        }
 
         public override CancellationToken ConnectionAborted =>
             CancellationToken.None;
@@ -511,3 +576,4 @@ public class ChatHubTests
 
     #endregion
 }
+

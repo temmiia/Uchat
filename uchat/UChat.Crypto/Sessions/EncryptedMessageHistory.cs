@@ -41,6 +41,13 @@ public sealed class EncryptedMessageHistory(
                     ?? throw new CryptographicException(
                         "Invalid history record.");
 
+                if ((existing.Content.Version == 4) !=
+                    (content.Version == 4))
+                {
+                    throw new CryptographicException(
+                        "Conflicting message encryption mode.");
+                }
+
                 var normalized = content with
                 {
                     RecipientDeviceId =
@@ -114,6 +121,7 @@ public sealed class EncryptedMessageHistory(
         });
     }
 }
+
 
 
 
