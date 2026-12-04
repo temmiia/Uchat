@@ -75,15 +75,15 @@ public class UChatWebApplicationFactory
     }
 
     public AppDbContext CreateDbContext()
-{
-    _ = Services;
+    {
+        _ = Services;
 
-    var options = new DbContextOptionsBuilder<AppDbContext>()
-        .UseSqlite(_connectionString)
-        .Options;
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite(_connectionString)
+            .Options;
 
-    return new AppDbContext(options);
-}
+        return new AppDbContext(options);
+    }
 
     public async Task<HubConnection> CreateHubConnectionAsync(
         string? accessToken = null)

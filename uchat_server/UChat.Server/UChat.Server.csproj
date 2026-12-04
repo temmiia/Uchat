@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Otp.NET" Version="1.4.1" />
@@ -16,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\UChat.Application\UChat.Application.csproj" />
     <ProjectReference Include="..\UChat.Server.Infrastructure\UChat.Server.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\uchat\UChat.Crypto.Protocol\UChat.Crypto.Protocol.csproj" />
   </ItemGroup>
 
 </Project>

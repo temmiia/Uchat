@@ -1,8 +1,12 @@
 <Solution>
   <Folder Name="/uchat/">
     <Project Path="uchat/UChat.App/UChat.App.csproj" />
+    <Project Path="uchat/UChat.Crypto.Protocol/UChat.Crypto.Protocol.csproj" />
+    <Project Path="uchat/UChat.Crypto/UChat.Crypto.csproj" />
   </Folder>
-  <Folder Name="/uchat/tests/" />
+  <Folder Name="/uchat/tests/">
+    <Project Path="uchat/tests/UChat.Crypto.Tests/UChat.Crypto.Tests.csproj" />
+  </Folder>
   <Folder Name="/uchat/tests/Uchat.App.Tests/">
     <Project Path="uchat/tests/Uchat.App.Tests/UChat.App.Tests.csproj" />
   </Folder>

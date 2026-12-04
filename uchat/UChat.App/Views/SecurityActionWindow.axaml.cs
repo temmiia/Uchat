@@ -49,38 +49,38 @@ public partial class SecurityActionWindow : Window
     private void OnDragAreaPointerPressed(
     object? sender,
     PointerPressedEventArgs e)
-{
-    if (e.GetCurrentPoint(this)
-        .Properties.IsLeftButtonPressed)
     {
-        BeginMoveDrag(e);
+        if (e.GetCurrentPoint(this)
+            .Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
     }
-}
 
-private void OnMinimizeClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    if (!_isBusy)
-        WindowState = WindowState.Minimized;
-}
+    private void OnMinimizeClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        if (!_isBusy)
+            WindowState = WindowState.Minimized;
+    }
 
-private void OnMaximizeClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    WindowState =
-        WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-}
-private void OnCloseClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    if (!_isBusy)
-        Close(new SecurityActionResult(false, null));
-}
+    private void OnMaximizeClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        WindowState =
+            WindowState == WindowState.Maximized
+                ? WindowState.Normal
+                : WindowState.Maximized;
+    }
+    private void OnCloseClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        if (!_isBusy)
+            Close(new SecurityActionResult(false, null));
+    }
 
     public SecurityActionWindow(
         SecurityAction action,

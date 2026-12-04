@@ -17,6 +17,7 @@ public sealed class ChatSignalRClient : IAsyncDisposable
     public event Action<MessageDeletedEvent>? MessageDeleted;
     public event Action? ConversationCreated;
     public event Action? Reconnected;
+    public event Action? EncryptedDeliveryAvailable;
     public event Action<string, bool>? UserPresenceChanged;
 
     public ChatSignalRClient()
@@ -53,6 +54,11 @@ public sealed class ChatSignalRClient : IAsyncDisposable
         _connection.On<string, bool>("UserPresenceChanged", (username, isOnline) =>
         {
             UserPresenceChanged?.Invoke(username, isOnline);
+        });
+
+        _connection.On("EncryptedDeliveryAvailable", () =>
+        {
+            EncryptedDeliveryAvailable?.Invoke();
         });
 
         _connection.Reconnected += connectionId =>
@@ -124,3 +130,4 @@ public sealed class ChatSignalRClient : IAsyncDisposable
         }
     }
 }
+

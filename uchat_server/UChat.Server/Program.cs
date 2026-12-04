@@ -55,6 +55,8 @@ if (!cliPort.HasValue)
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddScoped<EncryptionDeviceService>();
+
 if (cliPort.HasValue &&
     string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 {
@@ -363,4 +365,5 @@ return 0;
 public partial class Program
 {
 }
+
 

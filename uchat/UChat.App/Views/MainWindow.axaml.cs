@@ -56,18 +56,18 @@ public partial class MainWindow : Window
     private async void OnAccountSecurityClick(
     object? sender,
     RoutedEventArgs e)
-{
-    var securityWindow = new AccountSecurityWindow();
-
-    var loggedOut =
-        await securityWindow.ShowDialog<bool>(this);
-
-    if (loggedOut)
     {
-        new LoginWindow().Show();
-        Close();
+        var securityWindow = new AccountSecurityWindow();
+
+        var loggedOut =
+            await securityWindow.ShowDialog<bool>(this);
+
+        if (loggedOut)
+        {
+            new LoginWindow().Show();
+            Close();
+        }
     }
-}
 
     private void OnMessageContextRequested(object? sender, ContextRequestedEventArgs e)
     {

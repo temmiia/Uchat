@@ -8,15 +8,15 @@ namespace UChat.Server.Services;
 public sealed class AccountSessionService
 {
     private readonly AppDbContext _db;
-private readonly SessionConnectionRegistry _connections;
+    private readonly SessionConnectionRegistry _connections;
 
-public AccountSessionService(
-    AppDbContext db,
-    SessionConnectionRegistry connections)
-{
-    _db = db;
-    _connections = connections;
-}
+    public AccountSessionService(
+        AppDbContext db,
+        SessionConnectionRegistry connections)
+    {
+        _db = db;
+        _connections = connections;
+    }
 
     public async Task<(AccountSession Session, string RefreshToken)>
         CreateAsync(
@@ -95,51 +95,51 @@ public AccountSessionService(
     string accountId,
     Guid sessionId,
     CancellationToken ct = default)
-{
-    var now = DateTime.UtcNow;
+    {
+        var now = DateTime.UtcNow;
 
-    var affected = await _db.AccountSessions
-        .Where(x =>
-            x.AccountId == accountId &&
-            x.SessionId == sessionId &&
-            x.RevokedAtUtc == null)
-        .ExecuteUpdateAsync(setters => setters
-            .SetProperty(
-                x => x.RevokedAtUtc,
-                (DateTime?)now),
-            ct);
+        var affected = await _db.AccountSessions
+            .Where(x =>
+                x.AccountId == accountId &&
+                x.SessionId == sessionId &&
+                x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(
+                    x => x.RevokedAtUtc,
+                    (DateTime?)now),
+                ct);
 
-    _connections.DisconnectSession(
-        accountId,
-        sessionId);
+        _connections.DisconnectSession(
+            accountId,
+            sessionId);
 
-    return affected > 0;
-}
+        return affected > 0;
+    }
 
     public async Task<int> RevokeOthersAsync(
     string accountId,
     Guid currentSessionId,
     CancellationToken ct = default)
-{
-    var now = DateTime.UtcNow;
+    {
+        var now = DateTime.UtcNow;
 
-    var affected = await _db.AccountSessions
-        .Where(x =>
-            x.AccountId == accountId &&
-            x.SessionId != currentSessionId &&
-            x.RevokedAtUtc == null)
-        .ExecuteUpdateAsync(setters => setters
-            .SetProperty(
-                x => x.RevokedAtUtc,
-                (DateTime?)now),
-            ct);
+        var affected = await _db.AccountSessions
+            .Where(x =>
+                x.AccountId == accountId &&
+                x.SessionId != currentSessionId &&
+                x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(
+                    x => x.RevokedAtUtc,
+                    (DateTime?)now),
+                ct);
 
-    _connections.DisconnectOthers(
-        accountId,
-        currentSessionId);
+        _connections.DisconnectOthers(
+            accountId,
+            currentSessionId);
 
-    return affected;
-}
+        return affected;
+    }
 
     public async Task TouchAsync(
         string accountId,
@@ -176,101 +176,101 @@ public AccountSessionService(
             ? value
             : value[..maxLength];
     }
-public async Task<(AccountSession Session, string RefreshToken)?>
-    RotateAsync(
-        Guid sessionId,
-        string refreshToken,
-        CancellationToken ct = default)
-{
-    if (sessionId == Guid.Empty ||
-        string.IsNullOrWhiteSpace(refreshToken) ||
-        refreshToken.Length != 64)
+    public async Task<(AccountSession Session, string RefreshToken)?>
+        RotateAsync(
+            Guid sessionId,
+            string refreshToken,
+            CancellationToken ct = default)
     {
-        return null;
-    }
+        if (sessionId == Guid.Empty ||
+            string.IsNullOrWhiteSpace(refreshToken) ||
+            refreshToken.Length != 64)
+        {
+            return null;
+        }
 
-    var now = DateTime.UtcNow;
-    var oldHash = RefreshTokenGenerator.Hash(refreshToken);
+        var now = DateTime.UtcNow;
+        var oldHash = RefreshTokenGenerator.Hash(refreshToken);
 
-    var newToken = RefreshTokenGenerator.Generate();
-    var newHash = RefreshTokenGenerator.Hash(newToken);
+        var newToken = RefreshTokenGenerator.Generate();
+        var newHash = RefreshTokenGenerator.Hash(newToken);
 
-    await using var transaction =
-        await _db.Database.BeginTransactionAsync(ct);
+        await using var transaction =
+            await _db.Database.BeginTransactionAsync(ct);
 
-    var affected = await _db.AccountSessions
-        .Where(x =>
-            x.SessionId == sessionId &&
-            x.RefreshTokenHash == oldHash &&
-            x.RevokedAtUtc == null &&
-            x.ExpiresAtUtc > now)
-        .ExecuteUpdateAsync(setters => setters
-            .SetProperty(x => x.RefreshTokenHash, newHash)
-            .SetProperty(x => x.LastActivityAtUtc, now),
-            ct);
+        var affected = await _db.AccountSessions
+            .Where(x =>
+                x.SessionId == sessionId &&
+                x.RefreshTokenHash == oldHash &&
+                x.RevokedAtUtc == null &&
+                x.ExpiresAtUtc > now)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.RefreshTokenHash, newHash)
+                .SetProperty(x => x.LastActivityAtUtc, now),
+                ct);
 
-    if (affected == 1)
-    {
-        _db.UsedRefreshTokens.Add(
-            new UsedRefreshToken(sessionId, oldHash));
+        if (affected == 1)
+        {
+            _db.UsedRefreshTokens.Add(
+                new UsedRefreshToken(sessionId, oldHash));
 
-        await _db.SaveChangesAsync(ct);
+            await _db.SaveChangesAsync(ct);
 
-        var session = await _db.AccountSessions
+            var session = await _db.AccountSessions
+                .AsNoTracking()
+                .Include(x => x.User)
+                .SingleAsync(
+                    x => x.SessionId == sessionId,
+                    ct);
+
+            await transaction.CommitAsync(ct);
+
+            return (session, newToken);
+        }
+
+        // Проверяем, использовался ли этот токен ранее.
+        var reused = await _db.UsedRefreshTokens
             .AsNoTracking()
-            .Include(x => x.User)
-            .SingleAsync(
+            .AnyAsync(x =>
+                x.SessionId == sessionId &&
+                x.TokenHash == oldHash,
+                ct);
+
+        if (!reused)
+        {
+            await transaction.RollbackAsync(ct);
+            return null;
+        }
+
+        // Повторное использование настоящего старого токена.
+        var compromisedSession = await _db.AccountSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
                 x => x.SessionId == sessionId,
+                ct);
+
+        if (compromisedSession is null)
+        {
+            await transaction.RollbackAsync(ct);
+            return null;
+        }
+
+        await _db.AccountSessions
+            .Where(x =>
+                x.SessionId == sessionId &&
+                x.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(
+                    x => x.RevokedAtUtc,
+                    (DateTime?)now),
                 ct);
 
         await transaction.CommitAsync(ct);
 
-        return (session, newToken);
-    }
+        _connections.DisconnectSession(
+            compromisedSession.AccountId,
+            sessionId);
 
-    // Проверяем, использовался ли этот токен ранее.
-    var reused = await _db.UsedRefreshTokens
-        .AsNoTracking()
-        .AnyAsync(x =>
-            x.SessionId == sessionId &&
-            x.TokenHash == oldHash,
-            ct);
-
-    if (!reused)
-    {
-        await transaction.RollbackAsync(ct);
         return null;
     }
-
-    // Повторное использование настоящего старого токена.
-    var compromisedSession = await _db.AccountSessions
-        .AsNoTracking()
-        .FirstOrDefaultAsync(
-            x => x.SessionId == sessionId,
-            ct);
-
-    if (compromisedSession is null)
-    {
-        await transaction.RollbackAsync(ct);
-        return null;
-    }
-
-    await _db.AccountSessions
-        .Where(x =>
-            x.SessionId == sessionId &&
-            x.RevokedAtUtc == null)
-        .ExecuteUpdateAsync(setters => setters
-            .SetProperty(
-                x => x.RevokedAtUtc,
-                (DateTime?)now),
-            ct);
-
-    await transaction.CommitAsync(ct);
-
-    _connections.DisconnectSession(
-        compromisedSession.AccountId,
-        sessionId);
-
-    return null;
-}
 }

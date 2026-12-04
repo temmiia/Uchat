@@ -187,7 +187,7 @@
             <Setter Property="Foreground" Value="#99FFFFFF"/>
         </Style>
 
-        <!-- «Load older messages» -->
+        <!-- Â«Load older messagesÂ» -->
         <Style Selector="Button.LoadOlderBtn">
             <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -243,7 +243,7 @@
                         Spacing="8"
                         Margin="18,0,0,0"
                         VerticalAlignment="Center">
-                <TextBlock Text="✱"
+                <TextBlock Text="âœ±"
                            FontSize="14"
                            Foreground="{DynamicResource NeonBrush}"
                            VerticalAlignment="Center" />
@@ -890,13 +890,48 @@
                                         CornerRadius="4"
                                         Background="LightSlateGray"
                                         VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Status}"
+                                <StackPanel Spacing="4">
+    <TextBlock Text="{Binding Status}"
                                            MaxWidth="500"
                                            TextTrimming="CharacterEllipsis"
                                            FontSize="12"
                                            FontWeight="SemiBold"
                                            Foreground="#80808080"
                                            VerticalAlignment="Center" />
+
+    <StackPanel Orientation="Horizontal"
+                Spacing="6">
+
+        <PathIcon Width="13"
+                  Height="13"
+                  Foreground="{DynamicResource NeonBrush}"
+                  Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
+
+        <StackPanel Orientation="Horizontal" Spacing="12">
+    <TextBlock Text="{Binding EncryptionStatus}"
+               Foreground="{DynamicResource TextBrush}"
+               FontSize="11"
+               VerticalAlignment="Center"
+               MaxWidth="240"
+               TextTrimming="CharacterEllipsis"
+               ToolTip.Tip="{Binding EncryptionStatus}"/>
+
+    <Button Classes="Link"
+            Command="{Binding VerifyEncryptionCommand}"
+            IsEnabled="{Binding IsEncryptionReady}"
+            Padding="0"
+            FontSize="11"
+            Content="Verify keys"
+            ToolTip.Tip="Compare and verify device fingerprints"/>
+    <Button Classes="Link"
+            Content="Devices"
+            FontSize="11"
+            Padding="0"
+            IsEnabled="{Binding IsEncryptionReady}"
+            Command="{Binding ManageEncryptionDevicesCommand}" />
+</StackPanel>
+    </StackPanel>
+</StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -936,7 +971,7 @@
                                        VerticalAlignment="Center" />
 
                             <Button Grid.Column="1"
-                                    Content="✕"
+                                    Content="âœ•"
                                     Classes="CaptionBtn"
                                     Command="{Binding CloseGroupDialogCommand}" />
 
@@ -1004,7 +1039,7 @@
                                                        Foreground="{DynamicResource TextBrush}"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="✕"
+                                                    Content="âœ•"
                                                     Background="Transparent"
                                                     Padding="4,0"
                                                     IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanEditGroup}"
@@ -1087,7 +1122,7 @@
                                        Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
                         <Button Grid.Column="1"
-                                Content="✕"
+                                Content="âœ•"
                                 Classes="CaptionBtn"
                                 IsEnabled="{Binding CanSaveSettings}"
                                 Command="{Binding CloseSettingsDialogCommand}" />
@@ -1197,10 +1232,10 @@
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource MutedTextBrush}" />
                                         <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedThemeIndex}">
-                                            <ComboBoxItem Content="🔮 Dark Magic" />
-                                            <ComboBoxItem Content="🌌 Midnight Blue" />
-                                            <ComboBoxItem Content="⚡ Cyber Neon" />
-                                            <ComboBoxItem Content="🌸 Sakura Dream" />
+                                            <ComboBoxItem Content="ðŸ”® Dark Magic" />
+                                            <ComboBoxItem Content="ðŸŒŒ Midnight Blue" />
+                                            <ComboBoxItem Content="âš¡ Cyber Neon" />
+                                            <ComboBoxItem Content="ðŸŒ¸ Sakura Dream" />
                                         </ComboBox>
                                     </StackPanel>
                                 </StackPanel>
@@ -1227,25 +1262,25 @@
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotBlue}"
-                                                    Content="🩵 Light Blue"
+                                                    Content="ðŸ©µ Light Blue"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Blue" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotPurple}"
-                                                    Content="💜 Purple"
+                                                    Content="ðŸ’œ Purple"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Purple" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotPink}"
-                                                    Content="🌸 Pink"
+                                                    Content="ðŸŒ¸ Pink"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Pink" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotGreen}"
-                                                    Content="💚 Green"
+                                                    Content="ðŸ’š Green"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Green" />
@@ -1260,25 +1295,25 @@
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatNone}"
-                                                    Content="🚫 No Hat"
+                                                    Content="ðŸš« No Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="None" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatWitch}"
-                                                    Content="🧙‍♀️ Witch Hat"
+                                                    Content="ðŸ§™â€â™€ï¸ Witch Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Witch" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatLuffy}"
-                                                    Content="👒 Luffy Hat"
+                                                    Content="ðŸ‘’ Luffy Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Luffy" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatChristmas}"
-                                                    Content="🎅 Christmas Hat"
+                                                    Content="ðŸŽ… Christmas Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Christmas" />
@@ -1321,3 +1356,6 @@
         </Border>
     </Grid>
 </Window>
+
+
+

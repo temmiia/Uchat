@@ -110,37 +110,37 @@ public sealed class AuthApiClient
         string? Code = null);
 
 
-        public async Task<RegistrationResult> RegisterWithRecoveryAsync(
-    string username,
-    string displayName,
-    string password)
-{
-    using var response = await NetworkConfig.Http
-        .PostAsJsonAsync(
-            NetworkConfig.GetApiUri("api/auth/register"),
-            new
-            {
-                Username = username,
-                DisplayName = displayName,
-                Password = password
-            });
-
-    await EnsureSuccessAsync(response);
-
-    var result = await response.Content
-        .ReadFromJsonAsync<RegistrationResult>(
-            JsonOptions);
-
-    if (result is null ||
-        string.IsNullOrWhiteSpace(result.AccountId) ||
-        result.RecoveryCodes is not { Length: 24 })
+    public async Task<RegistrationResult> RegisterWithRecoveryAsync(
+string username,
+string displayName,
+string password)
     {
-        throw new InvalidOperationException(
-            "Account created, but the server did not return a valid Recovery Kit.");
-    }
+        using var response = await NetworkConfig.Http
+            .PostAsJsonAsync(
+                NetworkConfig.GetApiUri("api/auth/register"),
+                new
+                {
+                    Username = username,
+                    DisplayName = displayName,
+                    Password = password
+                });
 
-    return result;
-}
+        await EnsureSuccessAsync(response);
+
+        var result = await response.Content
+            .ReadFromJsonAsync<RegistrationResult>(
+                JsonOptions);
+
+        if (result is null ||
+            string.IsNullOrWhiteSpace(result.AccountId) ||
+            result.RecoveryCodes is not { Length: 24 })
+        {
+            throw new InvalidOperationException(
+                "Account created, but the server did not return a valid Recovery Kit.");
+        }
+
+        return result;
+    }
 }
 
 public sealed record RegistrationResult(

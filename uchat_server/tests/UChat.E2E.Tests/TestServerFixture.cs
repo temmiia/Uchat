@@ -78,10 +78,12 @@ public sealed class TestServerFixture : IAsyncDisposable
         startInfo.ArgumentList.Add(Port.ToString());
 
         startInfo.Environment["ASPNETCORE_ENVIRONMENT"] =
-            "Production";
+            "Testing";
 
         startInfo.Environment["DOTNET_ENVIRONMENT"] =
-            "Production";
+            "Testing";
+
+        startInfo.Environment["E2ee__AllowLegacyPlaintextTests"] = "true";
 
         startInfo.Environment["UCHAT_JWT_KEY"] =
             _jwtKey;
@@ -222,3 +224,4 @@ public sealed class TestServerFixture : IAsyncDisposable
             "Could not locate uchat.slnx.");
     }
 }
+

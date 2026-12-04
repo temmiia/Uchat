@@ -9,14 +9,14 @@ namespace UChat.App;
 public partial class App : Application
 {
     public override void Initialize()
-{
-    if (System.OperatingSystem.IsWindows())
     {
-        GlobalFontSettings.UseWindowsFontsUnderWindows = true;
-    }
+        if (System.OperatingSystem.IsWindows())
+        {
+            GlobalFontSettings.UseWindowsFontsUnderWindows = true;
+        }
 
-    AvaloniaXamlLoader.Load(this);
-}
+        AvaloniaXamlLoader.Load(this);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

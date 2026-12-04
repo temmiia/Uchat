@@ -76,7 +76,7 @@ public partial class AccountSecurityWindow : Window
                     Content = "Revoke session"
                 };
                 revokeButton.Classes.Add("SecuritySecondary");
-revokeButton.Classes.Add("SecurityDanger");
+                revokeButton.Classes.Add("SecurityDanger");
 
                 revokeButton.Click += async (_, _) =>
                 {
@@ -107,10 +107,10 @@ revokeButton.Classes.Add("SecurityDanger");
         var factor = await _security.GetTwoFactorStatusAsync();
         _twoFactorEnabled = factor.Enabled;
 
-EnableTwoFactorButton.IsVisible = !factor.Enabled;
-DisableTwoFactorButton.IsVisible = factor.Enabled;
-RecoveryCodesButton.IsVisible = factor.Enabled;
-        
+        EnableTwoFactorButton.IsVisible = !factor.Enabled;
+        DisableTwoFactorButton.IsVisible = factor.Enabled;
+        RecoveryCodesButton.IsVisible = factor.Enabled;
+
 
         TwoFactorStatusText.Text = factor.Enabled
             ? "Enabled"
@@ -126,31 +126,31 @@ RecoveryCodesButton.IsVisible = factor.Enabled;
     private void OnDragAreaPointerPressed(
     object? sender,
     PointerPressedEventArgs e)
-{
-    if (e.GetCurrentPoint(this)
-        .Properties.IsLeftButtonPressed)
     {
-        BeginMoveDrag(e);
+        if (e.GetCurrentPoint(this)
+            .Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
     }
-}
 
-private void OnMinimizeClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    if (!_isBusy)
-        WindowState = WindowState.Minimized;
-}
+    private void OnMinimizeClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        if (!_isBusy)
+            WindowState = WindowState.Minimized;
+    }
 
-private void OnMaximizeClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    WindowState =
-        WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-}
+    private void OnMaximizeClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        WindowState =
+            WindowState == WindowState.Maximized
+                ? WindowState.Normal
+                : WindowState.Maximized;
+    }
 
     private async Task ExecuteAsync(Func<Task> action)
     {
@@ -208,70 +208,70 @@ private void OnMaximizeClick(
     }
     private async Task RunSecurityActionAsync(
     SecurityAction action)
-{
-    await ExecuteAsync(async () =>
     {
-        var window = new SecurityActionWindow(
-            action,
-            _twoFactorEnabled);
-
-        var result =
-            await window.ShowDialog<SecurityActionResult?>(
-                this);
-
-        if (result?.Success != true)
-            return;
-
-        if (result.RecoveryCodes is { Length: > 0 } codes)
+        await ExecuteAsync(async () =>
         {
-            try
+            var window = new SecurityActionWindow(
+                action,
+                _twoFactorEnabled);
+
+            var result =
+                await window.ShowDialog<SecurityActionResult?>(
+                    this);
+
+            if (result?.Success != true)
+                return;
+
+            if (result.RecoveryCodes is { Length: > 0 } codes)
             {
-                var recoveryWindow =
-                    new RecoveryCodesWindow(
-                        codes,
-                        AuthSession.AccountId ?? "");
+                try
+                {
+                    var recoveryWindow =
+                        new RecoveryCodesWindow(
+                            codes,
+                            AuthSession.AccountId ?? "");
 
-                await recoveryWindow.ShowDialog(this);
+                    await recoveryWindow.ShowDialog(this);
+                }
+                finally
+                {
+                    Array.Clear(codes);
+                }
             }
-            finally
-            {
-                Array.Clear(codes);
-            }
-        }
 
-        await LoadAsync();
-    });
-}
+            await LoadAsync();
+        });
+    }
 
-private async void OnEnableTwoFactorClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    await RunSecurityActionAsync(
-        SecurityAction.EnableTwoFactor);
-}
+    private async void OnEnableTwoFactorClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        await RunSecurityActionAsync(
+            SecurityAction.EnableTwoFactor);
+    }
 
-private async void OnDisableTwoFactorClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    await RunSecurityActionAsync(
-        SecurityAction.DisableTwoFactor);
-}
+    private async void OnDisableTwoFactorClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        await RunSecurityActionAsync(
+            SecurityAction.DisableTwoFactor);
+    }
 
-private async void OnRecoveryCodesClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    await RunSecurityActionAsync(
-        SecurityAction.RegenerateRecoveryCodes);
-}
+    private async void OnRecoveryCodesClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        await RunSecurityActionAsync(
+            SecurityAction.RegenerateRecoveryCodes);
+    }
 
-private async void OnChangePasswordClick(
-    object? sender,
-    RoutedEventArgs e)
-{
-    await RunSecurityActionAsync(
-        SecurityAction.ChangePassword);
-}
+    private async void OnChangePasswordClick(
+        object? sender,
+        RoutedEventArgs e)
+    {
+        await RunSecurityActionAsync(
+            SecurityAction.ChangePassword);
+    }
 }
