@@ -6,9 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using UChat.Application.Abstractions;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.SignalR;
 using UChat.Application.Auth;
 using UChat.Application.Messages;
 using UChat.Application.Users;
@@ -17,6 +18,7 @@ using UChat.Infrastructure.Data;
 using UChat.Infrastructure.Repositories;
 using UChat.Server.Hubs;
 using UChat.Server.Services;
+using System.Security.Claims;
 
 int? cliPort = null;
 foreach (var arg in args)
@@ -61,7 +63,13 @@ if (cliPort.HasValue &&
 
 builder.Services.AddOpenApi();
 builder.Services.AddControllers();
-builder.Services.AddSignalR();
+builder.Services.AddSingleton<SessionConnectionRegistry>();
+builder.Services.AddSingleton<SessionHubFilter>();
+
+builder.Services.AddSignalR(options =>
+{
+    options.AddFilter<SessionHubFilter>();
+});
 
 builder.Services.AddSingleton<
     IUserIdProvider,
@@ -149,6 +157,34 @@ builder.Services
         options.MapInboundClaims = false;
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async context =>
+{
+    var accountId = context.Principal?.FindFirstValue(
+        JwtRegisteredClaimNames.Sub);
+
+    var rawSessionId = context.Principal?.FindFirstValue("sid");
+
+    if (string.IsNullOrWhiteSpace(accountId) ||
+        !Guid.TryParse(rawSessionId, out var sessionId) ||
+        sessionId == Guid.Empty)
+    {
+        context.Fail("Invalid session.");
+        return;
+    }
+
+    var sessions = context.HttpContext.RequestServices
+        .GetRequiredService<AccountSessionService>();
+
+    var ct = context.HttpContext.RequestAborted;
+
+    if (!await sessions.IsActiveAsync(accountId, sessionId, ct))
+    {
+        context.Fail("Session expired or revoked.");
+        return;
+    }
+
+    await sessions.TouchAsync(accountId, sessionId, ct);
+},
             OnMessageReceived = context =>
             {
                 // Read JWT from the query string only for SignalR connections.
@@ -187,6 +223,11 @@ builder.Services
 builder.Services.AddAuthorization();
 
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<AccountSessionService>();
+builder.Services.AddDataProtection()
+    .SetApplicationName("UChat.Server");
+
+builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<ChatEventPublisher>();
 builder.Services.AddSingleton<UserPresenceTracker>();
 

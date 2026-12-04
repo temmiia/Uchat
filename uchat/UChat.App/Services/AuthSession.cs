@@ -5,6 +5,16 @@ namespace UChat.App.Services;
 
 public static class AuthSession
 {
+    public static string? RefreshToken { get; private set; }
+
+public static Guid? SessionId { get; private set; }
+
+public static DateTime AccessTokenExpiresAtUtc
+    { get; private set; }
+
+public static DateTime? RefreshTokenExpiresAtUtc
+    { get; private set; }
+
     public static string? AccessToken { get; private set; }
     public static string? AccountId { get; private set; }
 
@@ -18,10 +28,14 @@ public static class AuthSession
     }
 
     public static void Clear()
-    {
-        AccessToken = null;
-        AccountId = null;
-    }
+{
+    AccessToken = null;
+    AccountId = null;
+    RefreshToken = null;
+    SessionId = null;
+    AccessTokenExpiresAtUtc = default;
+    RefreshTokenExpiresAtUtc = null;
+}
 
     private static string? ReadAccountId(string token)
     {
@@ -58,4 +72,22 @@ public static class AuthSession
             return null;
         }
     }
+
+    public static void SetSession(
+    string accessToken,
+    string refreshToken,
+    Guid sessionId,
+    int expiresIn,
+    DateTime? refreshExpiresAtUtc)
+{
+    SetToken(accessToken);
+
+    RefreshToken = refreshToken;
+    SessionId = sessionId;
+
+    AccessTokenExpiresAtUtc =
+        DateTime.UtcNow.AddSeconds(expiresIn);
+
+    RefreshTokenExpiresAtUtc = refreshExpiresAtUtc;
+}
 }

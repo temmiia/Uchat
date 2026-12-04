@@ -17,7 +17,7 @@ public static class NetworkConfig
 
     public static string HubUrl => new Uri(new Uri(BaseUrl), "hubs/chat").ToString();
 
-    public static HttpClient Http { get; } = new HttpClient();
+    public static HttpClient Http { get; } = new HttpClient(new SessionAuthorizationHandler());
 
     public static void Initialize(string[] args)
     {

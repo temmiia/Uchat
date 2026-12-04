@@ -421,71 +421,181 @@ public sealed class ServerSecurityAndTlsTests
     }
 
     [Fact]
-    public async Task JwtValidation_EnforcesLifetimeClockSkewIssuerAndAudience()
+public async Task
+    JwtValidation_EnforcesLifetimeClockSkewIssuerAndAudience()
+{
+    var ct = TestContext.Current.CancellationToken;
+
+    await using var running =
+        await StartMonitoredServerAsync(
+            cancellationToken: ct);
+
+    using var http = new HttpClient
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var running = await StartMonitoredServerAsync(cancellationToken: ct);
+        BaseAddress = running.BaseAddress,
+        Timeout = TimeSpan.FromSeconds(10)
+    };
 
-        using var http = new HttpClient
-        {
-            BaseAddress = running.BaseAddress,
-            Timeout = TimeSpan.FromSeconds(10)
-        };
+    const string username = "jwt_tester";
+    const string password = "SecurePassword123!";
 
-        var now = DateTimeOffset.UtcNow;
+    using var registerResponse =
+        await http.PostAsJsonAsync(
+            "api/auth/register",
+            new
+            {
+                Username = username,
+                DisplayName = "JWT Tester",
+                Password = password
+            },
+            ct);
 
-        // Token expired by 2 minutes (outside the 30s ClockSkew) -> 401
-        var expiredToken = CreateSignedJwt(
+    Assert.Equal(
+        HttpStatusCode.Created,
+        registerResponse.StatusCode);
+
+    using var registered = JsonDocument.Parse(
+        await registerResponse.Content
+            .ReadAsStringAsync(ct));
+
+    var accountId = registered.RootElement
+        .GetProperty("accountId")
+        .GetString()!;
+
+    using var loginResponse =
+        await http.PostAsJsonAsync(
+            "api/auth/login",
+            new
+            {
+                Username = username,
+                Password = password,
+                DeviceName = "JWT Security Test"
+            },
+            ct);
+
+    Assert.Equal(
+        HttpStatusCode.OK,
+        loginResponse.StatusCode);
+
+    using var login = JsonDocument.Parse(
+        await loginResponse.Content
+            .ReadAsStringAsync(ct));
+
+    var sessionId = login.RootElement
+        .GetProperty("sessionId")
+        .GetGuid();
+
+    Assert.NotEqual(Guid.Empty, sessionId);
+
+    async Task AssertTokenStatusAsync(
+        string token,
+        HttpStatusCode expectedStatus)
+    {
+        http.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue(
+                "Bearer",
+                token);
+
+        using var response = await http.GetAsync(
+            "api/conversations",
+            ct);
+
+        Assert.Equal(
+            expectedStatus,
+            response.StatusCode);
+    }
+
+    var now = DateTimeOffset.UtcNow;
+
+    // Expired outside ClockSkew.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
             running.JwtKey,
             issuer: "UChat.Sec.Server",
             audience: "UChat.Sec.Client",
-            expiresAt: now.AddMinutes(-2));
+            expiresAt: now.AddMinutes(-2),
+            accountId: accountId,
+            sessionId: sessionId),
+        HttpStatusCode.Unauthorized);
 
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", expiredToken);
-        using (var resp = await http.GetAsync("api/conversations", ct))
-        {
-            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
-        }
-
-        // Token expired by only 10 seconds (within the 30s ClockSkew) -> 200
-        var withinSkewToken = CreateSignedJwt(
+    // Expired within the allowed ClockSkew.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
             running.JwtKey,
             issuer: "UChat.Sec.Server",
             audience: "UChat.Sec.Client",
-            expiresAt: now.AddSeconds(-10));
+            expiresAt: now.AddSeconds(-10),
+            accountId: accountId,
+            sessionId: sessionId),
+        HttpStatusCode.OK);
 
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", withinSkewToken);
-        using (var resp = await http.GetAsync("api/conversations", ct))
-        {
-            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        }
+    // Valid token and active session.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
+            running.JwtKey,
+            issuer: "UChat.Sec.Server",
+            audience: "UChat.Sec.Client",
+            expiresAt: now.AddMinutes(10),
+            accountId: accountId,
+            sessionId: sessionId),
+        HttpStatusCode.OK);
 
-        // Valid signature and timestamp, but an unrecognized Issuer -> 401
-        var wrongIssuerToken = CreateSignedJwt(
+    // Wrong issuer.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
             running.JwtKey,
             issuer: "Evil.Issuer",
             audience: "UChat.Sec.Client",
-            expiresAt: now.AddMinutes(10));
+            expiresAt: now.AddMinutes(10),
+            accountId: accountId,
+            sessionId: sessionId),
+        HttpStatusCode.Unauthorized);
 
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", wrongIssuerToken);
-        using (var resp = await http.GetAsync("api/conversations", ct))
-        {
-            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
-        }
-
-        // Valid signature and time, but incorrect Audience -> 401
-        var wrongAudienceToken = CreateSignedJwt(
+    // Wrong audience.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
             running.JwtKey,
             issuer: "UChat.Sec.Server",
             audience: "Wrong.Audience",
-            expiresAt: now.AddMinutes(10));
+            expiresAt: now.AddMinutes(10),
+            accountId: accountId,
+            sessionId: sessionId),
+        HttpStatusCode.Unauthorized);
 
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", wrongAudienceToken);
-        using (var resp = await http.GetAsync("api/conversations", ct))
-        {
-            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
-        }
-    }
+    // Correct signature, but nonexistent session.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
+            running.JwtKey,
+            issuer: "UChat.Sec.Server",
+            audience: "UChat.Sec.Client",
+            expiresAt: now.AddMinutes(10),
+            accountId: accountId,
+            sessionId: Guid.NewGuid()),
+        HttpStatusCode.Unauthorized);
+
+    // Correct signature, but no session claim.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
+            running.JwtKey,
+            issuer: "UChat.Sec.Server",
+            audience: "UChat.Sec.Client",
+            expiresAt: now.AddMinutes(10),
+            accountId: accountId,
+            sessionId: null),
+        HttpStatusCode.Unauthorized);
+
+    // Session belongs to another account.
+    await AssertTokenStatusAsync(
+        CreateSignedJwt(
+            running.JwtKey,
+            issuer: "UChat.Sec.Server",
+            audience: "UChat.Sec.Client",
+            expiresAt: now.AddMinutes(10),
+            accountId: "another_account",
+            sessionId: sessionId),
+        HttpStatusCode.Unauthorized);
+}
+    
 
     [Fact]
     public async Task LoginEndpoint_Exceeding5AttemptsPerMinute_Returns429TooManyRequests()
@@ -520,33 +630,61 @@ public sealed class ServerSecurityAndTlsTests
     }
 
     private static string CreateSignedJwt(
-        string secretKey,
-        string issuer,
-        string audience,
-        DateTimeOffset expiresAt)
-    {
-        static string Base64UrlEncode(byte[] bytes) =>
-            Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    string secretKey,
+    string issuer,
+    string audience,
+    DateTimeOffset expiresAt,
+    string accountId,
+    Guid? sessionId)
+{
+    static string Base64UrlEncode(byte[] bytes) =>
+        Convert.ToBase64String(bytes)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
 
-        var headerJson = JsonSerializer.Serialize(new { alg = "HS256", typ = "JWT" });
-        var payloadJson = JsonSerializer.Serialize(new
+    var headerJson = JsonSerializer.Serialize(
+        new
         {
-            sub = "acc_jwt_test",
-            unique_name = "jwt_tester",
-            iss = issuer,
-            aud = audience,
-            nbf = expiresAt.AddMinutes(-5).ToUnixTimeSeconds(),
-            exp = expiresAt.ToUnixTimeSeconds()
+            alg = "HS256",
+            typ = "JWT"
         });
 
-        var headerPart = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
-        var payloadPart = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
-        var signingInput = $"{headerPart}.{payloadPart}";
+    var payload = new Dictionary<string, object>
+    {
+        ["sub"] = accountId,
+        ["unique_name"] = "jwt_tester",
+        ["jti"] = Guid.NewGuid().ToString(),
+        ["iss"] = issuer,
+        ["aud"] = audience,
+        ["nbf"] = DateTimeOffset.UtcNow
+            .AddMinutes(-10)
+            .ToUnixTimeSeconds(),
+        ["exp"] = expiresAt.ToUnixTimeSeconds()
+    };
 
-        var signatureBytes = HMACSHA256.HashData(
-            Encoding.UTF8.GetBytes(secretKey),
-            Encoding.ASCII.GetBytes(signingInput));
-
-        return $"{signingInput}.{Base64UrlEncode(signatureBytes)}";
+    if (sessionId.HasValue)
+    {
+        payload["sid"] =
+            sessionId.Value.ToString("D");
     }
+
+    var payloadJson =
+        JsonSerializer.Serialize(payload);
+
+    var headerPart = Base64UrlEncode(
+        Encoding.UTF8.GetBytes(headerJson));
+
+    var payloadPart = Base64UrlEncode(
+        Encoding.UTF8.GetBytes(payloadJson));
+
+    var signingInput =
+        $"{headerPart}.{payloadPart}";
+
+    var signatureBytes = HMACSHA256.HashData(
+        Encoding.UTF8.GetBytes(secretKey),
+        Encoding.ASCII.GetBytes(signingInput));
+
+    return $"{signingInput}.{Base64UrlEncode(signatureBytes)}";
+}
 }

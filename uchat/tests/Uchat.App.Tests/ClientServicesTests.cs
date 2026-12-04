@@ -127,62 +127,174 @@ public sealed class ClientServicesTests : IDisposable
     #region AuthApiClient
 
     [Fact]
-    public async Task AuthApiClient_RegisterAndLogin_SendExpectedPayloadsAndHandleErrors()
+public async Task AuthApiClient_RegisterAndLogin_SendExpectedPayloadsAndHandleErrors()
+{
+    var capturedRequests =
+        new List<(string Method, string Path, string Body)>();
+
+    const string refreshToken =
+        "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+
+    var sessionId = Guid.NewGuid();
+
+    var jwt = CreateJwt("""{"sub":"acc_1"}""");
+
+    using var server = new LoopbackHttpStub((req, body) =>
     {
-        var capturedRequests = new List<(string Method, string Path, string Body)>();
+        var path = req.Url!.AbsolutePath;
 
-        using var server = new LoopbackHttpStub((req, body) =>
+        capturedRequests.Add((req.HttpMethod, path, body));
+
+        if (path == "/api/auth/register")
         {
-            var path = req.Url!.AbsolutePath;
-            capturedRequests.Add((req.HttpMethod, path, body));
+            if (body.Contains("taken_user", StringComparison.Ordinal))
+                return (409, """{"error":"Username already exists"}""");
 
-            if (path == "/api/auth/register")
+            return (201, """{"id":"acc_1"}""");
+        }
+
+        if (path == "/api/auth/login")
+        {
+            if (body.Contains("wrong_pass", StringComparison.Ordinal))
+                return (401, """{"error":"Invalid credentials"}""");
+
+            if (body.Contains("empty_token", StringComparison.Ordinal))
+                return (200, """
+                {
+                    "accessToken": "",
+                    "tokenType": "Bearer",
+                    "expiresIn": 900
+                }
+                """);
+
+            if (body.Contains("missing_session", StringComparison.Ordinal))
+                return (200, $$"""
+                {
+                    "accessToken": "{{jwt}}",
+                    "tokenType": "Bearer",
+                    "expiresIn": 900
+                }
+                """);
+
+            if (body.Contains("two_factor_user", StringComparison.Ordinal))
+                return (401, """
+                {
+                    "error": "Two-factor authentication required.",
+                    "code": "two_factor_required"
+                }
+                """);
+
+            return (200, $$"""
             {
-                if (body.Contains("taken_user", StringComparison.Ordinal))
-                    return (409, """{"error":"Username already exists"}""");
-                return (201, """{"id":"acc_1"}""");
+                "accessToken": "{{jwt}}",
+                "tokenType": "Bearer",
+                "expiresIn": 900,
+                "refreshToken": "{{refreshToken}}",
+                "sessionId": "{{sessionId:D}}",
+                "refreshTokenExpiresAtUtc": "2099-01-01T00:00:00Z"
             }
+            """);
+        }
 
-            if (path == "/api/auth/login")
-            {
-                if (body.Contains("wrong_pass", StringComparison.Ordinal))
-                    return (401, """{"error":"Invalid credentials"}""");
-                if (body.Contains("empty_token", StringComparison.Ordinal))
-                    return (200, """{"accessToken":"","tokenType":"Bearer","expiresIn":3600}""");
-                return (200, """{"accessToken":"jwt.token.value","tokenType":"Bearer","expiresIn":3600}""");
-            }
+        return (500, "Plain text server failure");
+    });
 
-            return (500, "Plain text server failure");
-        });
+    NetworkConfig.BaseUrl = server.BaseUrl;
 
-        NetworkConfig.BaseUrl = server.BaseUrl;
-        var client = new AuthApiClient();
+    var client = new AuthApiClient();
 
-        // Successful registration
-        await client.RegisterAsync("alice", "Alice", "Password123!");
-        Assert.Equal("POST", capturedRequests[^1].Method);
-        Assert.Equal("/api/auth/register", capturedRequests[^1].Path);
-        Assert.Contains("alice", capturedRequests[^1].Body);
+    // Successful registration
+    await client.RegisterAsync(
+        "alice", "Alice", "Password123!");
 
-        // Registration error with JSON description
-        var regEx = await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.RegisterAsync("taken_user", "Alice", "Password123!"));
-        Assert.Equal("Username already exists", regEx.Message);
+    Assert.Equal("POST", capturedRequests[^1].Method);
+    Assert.Equal("/api/auth/register", capturedRequests[^1].Path);
+    Assert.Contains("alice", capturedRequests[^1].Body);
 
-        // Successful login
-        var token = await client.LoginAsync("alice", "Password123!");
-        Assert.Equal("jwt.token.value", token);
+    // Registration error
+    var regEx = await Assert.ThrowsAsync<HttpRequestException>(() =>
+        client.RegisterAsync(
+            "taken_user", "Alice", "Password123!"));
 
-        // Error 401 during login
-        var loginEx = await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.LoginAsync("alice", "wrong_pass"));
-        Assert.Equal("Invalid credentials", loginEx.Message);
+    Assert.Equal("Username already exists", regEx.Message);
 
-        // Empty token in 200 OK response
-        var emptyTokenEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            client.LoginAsync("empty_token", "Password123!"));
-        Assert.Equal("Server did not return an access token.", emptyTokenEx.Message);
+    // Successful login
+    var token = await client.LoginAsync(
+        "alice", "Password123!");
+
+    Assert.Equal(jwt, token);
+    Assert.Equal(jwt, AuthSession.AccessToken);
+    Assert.Equal("acc_1", AuthSession.AccountId);
+    Assert.Equal(refreshToken, AuthSession.RefreshToken);
+    Assert.Equal(sessionId, AuthSession.SessionId);
+    Assert.True(AuthSession.IsAuthenticated);
+
+    Assert.True(
+        AuthSession.AccessTokenExpiresAtUtc > DateTime.UtcNow);
+
+    Assert.Equal(
+        new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        AuthSession.RefreshTokenExpiresAtUtc);
+
+    Assert.Equal("POST", capturedRequests[^1].Method);
+    Assert.Equal("/api/auth/login", capturedRequests[^1].Path);
+
+    using (var payload = JsonDocument.Parse(
+        capturedRequests[^1].Body))
+    {
+        Assert.Equal(
+            "alice",
+            payload.RootElement.GetProperty("username").GetString());
+
+        Assert.Equal(
+            Environment.MachineName,
+            payload.RootElement.GetProperty("deviceName").GetString());
     }
+
+    // Invalid credentials
+    var loginEx = await Assert.ThrowsAsync<HttpRequestException>(() =>
+        client.LoginAsync("alice", "wrong_pass"));
+
+    Assert.Equal("Invalid credentials", loginEx.Message);
+
+    // Empty access token
+    var emptyTokenEx =
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.LoginAsync("empty_token", "Password123!"));
+
+    Assert.Equal(
+        "Server did not return a valid session.",
+        emptyTokenEx.Message);
+
+    // Missing refresh token and session ID
+    var missingSessionEx =
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            client.LoginAsync("missing_session", "Password123!"));
+
+    Assert.Equal(
+        "Server did not return a valid session.",
+        missingSessionEx.Message);
+
+    // Two-factor authentication required
+    await Assert.ThrowsAsync<TwoFactorRequiredException>(() =>
+        client.LoginAsync("two_factor_user", "Password123!"));
+
+    // Failed login must not replace the existing session
+    Assert.Equal(jwt, AuthSession.AccessToken);
+    Assert.Equal(refreshToken, AuthSession.RefreshToken);
+    Assert.Equal(sessionId, AuthSession.SessionId);
+
+    // Logout clears all local session data
+    AuthSession.Clear();
+
+    Assert.False(AuthSession.IsAuthenticated);
+    Assert.Null(AuthSession.AccessToken);
+    Assert.Null(AuthSession.AccountId);
+    Assert.Null(AuthSession.RefreshToken);
+    Assert.Null(AuthSession.SessionId);
+    Assert.Null(AuthSession.RefreshTokenExpiresAtUtc);
+    Assert.Equal(default(DateTime), AuthSession.AccessTokenExpiresAtUtc);
+}
 
     #endregion
 

@@ -11,11 +11,20 @@ public class AppDbContext : DbContext
     public AppDbContext()
     {
     }
+    public DbSet<UsedRefreshToken> UsedRefreshTokens
+    => Set<UsedRefreshToken>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
     }
+    public DbSet<AccountSecurity> AccountSecurity
+    => Set<AccountSecurity>();
 
+public DbSet<RecoveryCode> RecoveryCodes
+    => Set<RecoveryCode>();
+
+    public DbSet<AccountSession> AccountSessions =>
+    Set<AccountSession>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMember> Members => Set<ConversationMember>();
@@ -37,11 +46,50 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.ApplyConfiguration(
+            new UsedRefreshTokenConfiguration());
+
         // Apply entity configurations
+        modelBuilder.ApplyConfiguration(
+            new AccountSessionConfiguration());
         modelBuilder.ApplyConfiguration(new UserConfiguration());
         modelBuilder.ApplyConfiguration(new ConversationConfiguration());
         modelBuilder.ApplyConfiguration(new ConversationMemberConfiguration());
         modelBuilder.ApplyConfiguration(new MessageConfiguration());
+
+        modelBuilder.Entity<AccountSecurity>(entity =>
+{
+    entity.ToTable("AccountSecurity");
+
+    entity.HasKey(x => x.AccountId);
+
+    entity.HasOne(x => x.User)
+        .WithOne()
+        .HasForeignKey<AccountSecurity>(x => x.AccountId)
+        .OnDelete(DeleteBehavior.Cascade);
+});
+
+modelBuilder.Entity<RecoveryCode>(entity =>
+{
+    entity.ToTable("RecoveryCodes");
+
+    entity.HasKey(x => x.Id);
+
+    entity.Property(x => x.CodeHash)
+        .HasMaxLength(64)
+        .IsRequired();
+
+    entity.HasIndex(x => new
+    {
+        x.AccountId,
+        x.CodeHash
+    }).IsUnique();
+
+    entity.HasOne(x => x.User)
+        .WithMany()
+        .HasForeignKey(x => x.AccountId)
+        .OnDelete(DeleteBehavior.Cascade);
+});
 
         // Value converter for DateTime to guarantee UTC DateTimeKind upon read from SQLite
         var utcConverter = new ValueConverter<DateTime, DateTime>(
