@@ -33,71 +33,71 @@ public sealed class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
-[HttpPost("register")]
-public async Task<ActionResult<RegisterResponse>> Register(
+    [HttpPost("register")]
+    public async Task<ActionResult<RegisterResponse>> Register(
     [FromBody] RegisterRequest request,
     [FromServices] AppDbContext db,
     [FromServices] TwoFactorService twoFactorService,
     CancellationToken cancellationToken)
-{
-    Response.Headers.CacheControl = "no-store";
-
-    try
     {
-        await using var transaction =
-            await db.Database.BeginTransactionAsync(
-                cancellationToken);
+        Response.Headers.CacheControl = "no-store";
 
-        var user = await _registerService.RegisterAsync(
-            request, cancellationToken);
+        try
+        {
+            await using var transaction =
+                await db.Database.BeginTransactionAsync(
+                    cancellationToken);
 
-        var recoveryCodes =
-            await twoFactorService.ReplaceRecoveryCodesAsync(
+            var user = await _registerService.RegisterAsync(
+                request, cancellationToken);
+
+            var recoveryCodes =
+                await twoFactorService.ReplaceRecoveryCodesAsync(
+                    user.AccountId,
+                    cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+
+            _logger.LogInformation(
+                "New user registered: UserName={UserName}, AccountId={AccountId}",
+                user.UserName,
+                user.AccountId);
+
+            var response = new RegisterResponse(
                 user.AccountId,
-                cancellationToken);
+                user.UserName,
+                user.DisplayName,
+                recoveryCodes);
 
-        await transaction.CommitAsync(cancellationToken);
-
-        _logger.LogInformation(
-            "New user registered: UserName={UserName}, AccountId={AccountId}",
-            user.UserName,
-            user.AccountId);
-
-        var response = new RegisterResponse(
-            user.AccountId,
-            user.UserName,
-            user.DisplayName,
-            recoveryCodes);
-
-        return StatusCode(
-            StatusCodes.Status201Created,
-            response);
-    }
-    catch (ArgumentException ex)
-    {
-        return BadRequest(new
+            return StatusCode(
+                StatusCodes.Status201Created,
+                response);
+        }
+        catch (ArgumentException ex)
         {
-            error = ex.Message
-        });
-    }
-    catch (InvalidOperationException ex)
-        when (ex.Message == "Username is already taken.")
-    {
-        return Conflict(new
+            return BadRequest(new
+            {
+                error = ex.Message
+            });
+        }
+        catch (InvalidOperationException ex)
+            when (ex.Message == "Username is already taken.")
         {
-            error = "Username is already taken."
-        });
+            return Conflict(new
+            {
+                error = "Username is already taken."
+            });
+        }
     }
-}
 
-[HttpPost("login")]
-[AllowAnonymous]
-[EnableRateLimiting("auth-login")]
-public async Task<ActionResult<LoginResponse>> Login(
-    [FromBody] LoginRequest request,
-    [FromServices] AccountSessionService sessionService,
-    [FromServices] TwoFactorService twoFactorService,
-    CancellationToken cancellationToken)
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-login")]
+    public async Task<ActionResult<LoginResponse>> Login(
+        [FromBody] LoginRequest request,
+        [FromServices] AccountSessionService sessionService,
+        [FromServices] TwoFactorService twoFactorService,
+        CancellationToken cancellationToken)
     {
         var user = await _loginService.LoginAsync(
             request, cancellationToken);
@@ -117,34 +117,34 @@ public async Task<ActionResult<LoginResponse>> Login(
 
         Response.Headers.CacheControl = "no-store";
 
-if (await twoFactorService.IsEnabledAsync(
-        user.AccountId,
-        cancellationToken))
-{
-    if (string.IsNullOrWhiteSpace(
-            request.TwoFactorCode))
-    {
-        return Unauthorized(new
+        if (await twoFactorService.IsEnabledAsync(
+                user.AccountId,
+                cancellationToken))
         {
-            error = "Two-factor authentication required.",
-            code = "two_factor_required"
-        });
-    }
+            if (string.IsNullOrWhiteSpace(
+                    request.TwoFactorCode))
+            {
+                return Unauthorized(new
+                {
+                    error = "Two-factor authentication required.",
+                    code = "two_factor_required"
+                });
+            }
 
-    var verified = await twoFactorService.VerifyAsync(
-        user.AccountId,
-        request.TwoFactorCode,
-        cancellationToken);
+            var verified = await twoFactorService.VerifyAsync(
+                user.AccountId,
+                request.TwoFactorCode,
+                cancellationToken);
 
-    if (!verified)
-    {
-        return Unauthorized(new
-        {
-            error = "Invalid authentication code.",
-            code = "invalid_two_factor_code"
-        });
-    }
-}
+            if (!verified)
+            {
+                return Unauthorized(new
+                {
+                    error = "Invalid authentication code.",
+                    code = "invalid_two_factor_code"
+                });
+            }
+        }
 
         var (session, refreshToken) =
     await sessionService.CreateAsync(
@@ -154,24 +154,24 @@ if (await twoFactorService.IsEnabledAsync(
         Request.Headers.UserAgent.ToString(),
         cancellationToken);
 
-var token = _jwtTokenService.GenerateToken(
-    user,
-    session.SessionId);
+        var token = _jwtTokenService.GenerateToken(
+            user,
+            session.SessionId);
 
-Response.Headers.CacheControl = "no-store";
+        Response.Headers.CacheControl = "no-store";
 
-_logger.LogInformation(
-    "Account {AccountId} logged in. Session: {SessionId}",
-    user.AccountId,
-    session.SessionId);
+        _logger.LogInformation(
+            "Account {AccountId} logged in. Session: {SessionId}",
+            user.AccountId,
+            session.SessionId);
 
-return Ok(new LoginResponse(
-    AccessToken: token,
-    TokenType: "Bearer",
-    ExpiresIn: JwtTokenService.AccessTokenLifetimeSeconds,
-    RefreshToken: refreshToken,
-    SessionId: session.SessionId,
-    RefreshTokenExpiresAtUtc: session.ExpiresAtUtc));
+        return Ok(new LoginResponse(
+            AccessToken: token,
+            TokenType: "Bearer",
+            ExpiresIn: JwtTokenService.AccessTokenLifetimeSeconds,
+            RefreshToken: refreshToken,
+            SessionId: session.SessionId,
+            RefreshTokenExpiresAtUtc: session.ExpiresAtUtc));
     }
 
     [Authorize]

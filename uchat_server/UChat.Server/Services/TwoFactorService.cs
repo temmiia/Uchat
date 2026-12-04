@@ -119,9 +119,9 @@ public sealed class TwoFactorService
         var hasRecoveryCodes = await _db.RecoveryCodes
     .AnyAsync(x => x.AccountId == accountId, ct);
 
-var codes = hasRecoveryCodes
-    ? Array.Empty<string>()
-    : await ReplaceRecoveryCodesAsync(accountId, ct);
+        var codes = hasRecoveryCodes
+            ? Array.Empty<string>()
+            : await ReplaceRecoveryCodesAsync(accountId, ct);
 
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

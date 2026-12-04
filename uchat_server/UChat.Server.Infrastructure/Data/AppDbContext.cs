@@ -8,6 +8,21 @@ namespace UChat.Infrastructure.Data;
 // Main EF Core database context for UChat
 public class AppDbContext : DbContext
 {
+    public DbSet<EncryptionSessionBinding> EncryptionSessionBindings
+        => Set<EncryptionSessionBinding>();
+
+    public DbSet<EncryptionBindingChallenge> EncryptionBindingChallenges
+        => Set<EncryptionBindingChallenge>();
+
+    public DbSet<EncryptedDelivery> EncryptedDeliveries
+        => Set<EncryptedDelivery>();
+
+    public DbSet<EncryptionDevice> EncryptionDevices
+        => Set<EncryptionDevice>();
+
+    public DbSet<EncryptionPreKey> EncryptionPreKeys
+        => Set<EncryptionPreKey>();
+
     public AppDbContext()
     {
     }
@@ -20,8 +35,8 @@ public class AppDbContext : DbContext
     public DbSet<AccountSecurity> AccountSecurity
     => Set<AccountSecurity>();
 
-public DbSet<RecoveryCode> RecoveryCodes
-    => Set<RecoveryCode>();
+    public DbSet<RecoveryCode> RecoveryCodes
+        => Set<RecoveryCode>();
 
     public DbSet<AccountSession> AccountSessions =>
     Set<AccountSession>();
@@ -46,6 +61,14 @@ public DbSet<RecoveryCode> RecoveryCodes
     {
         base.OnModelCreating(modelBuilder);
 
+        EncryptedDeliveryConfiguration.Configure(modelBuilder);
+
+        modelBuilder.ApplyConfiguration(
+            new EncryptionDeviceConfiguration());
+
+        modelBuilder.ApplyConfiguration(
+            new EncryptionPreKeyConfiguration());
+
         modelBuilder.ApplyConfiguration(
             new UsedRefreshTokenConfiguration());
 
@@ -69,27 +92,27 @@ public DbSet<RecoveryCode> RecoveryCodes
         .OnDelete(DeleteBehavior.Cascade);
 });
 
-modelBuilder.Entity<RecoveryCode>(entity =>
-{
-    entity.ToTable("RecoveryCodes");
+        modelBuilder.Entity<RecoveryCode>(entity =>
+        {
+            entity.ToTable("RecoveryCodes");
 
-    entity.HasKey(x => x.Id);
+            entity.HasKey(x => x.Id);
 
-    entity.Property(x => x.CodeHash)
-        .HasMaxLength(64)
-        .IsRequired();
+            entity.Property(x => x.CodeHash)
+                .HasMaxLength(64)
+                .IsRequired();
 
-    entity.HasIndex(x => new
-    {
-        x.AccountId,
-        x.CodeHash
-    }).IsUnique();
+            entity.HasIndex(x => new
+            {
+                x.AccountId,
+                x.CodeHash
+            }).IsUnique();
 
-    entity.HasOne(x => x.User)
-        .WithMany()
-        .HasForeignKey(x => x.AccountId)
-        .OnDelete(DeleteBehavior.Cascade);
-});
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.AccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         // Value converter for DateTime to guarantee UTC DateTimeKind upon read from SQLite
         var utcConverter = new ValueConverter<DateTime, DateTime>(
@@ -144,3 +167,5 @@ modelBuilder.Entity<RecoveryCode>(entity =>
         }
     }
 }
+
+

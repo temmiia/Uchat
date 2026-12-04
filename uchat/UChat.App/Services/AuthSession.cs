@@ -7,12 +7,12 @@ public static class AuthSession
 {
     public static string? RefreshToken { get; private set; }
 
-public static Guid? SessionId { get; private set; }
+    public static Guid? SessionId { get; private set; }
 
-public static DateTime AccessTokenExpiresAtUtc
+    public static DateTime AccessTokenExpiresAtUtc
     { get; private set; }
 
-public static DateTime? RefreshTokenExpiresAtUtc
+    public static DateTime? RefreshTokenExpiresAtUtc
     { get; private set; }
 
     public static string? AccessToken { get; private set; }
@@ -28,14 +28,14 @@ public static DateTime? RefreshTokenExpiresAtUtc
     }
 
     public static void Clear()
-{
-    AccessToken = null;
-    AccountId = null;
-    RefreshToken = null;
-    SessionId = null;
-    AccessTokenExpiresAtUtc = default;
-    RefreshTokenExpiresAtUtc = null;
-}
+    {
+        AccessToken = null;
+        AccountId = null;
+        RefreshToken = null;
+        SessionId = null;
+        AccessTokenExpiresAtUtc = default;
+        RefreshTokenExpiresAtUtc = null;
+    }
 
     private static string? ReadAccountId(string token)
     {
@@ -79,15 +79,15 @@ public static DateTime? RefreshTokenExpiresAtUtc
     Guid sessionId,
     int expiresIn,
     DateTime? refreshExpiresAtUtc)
-{
-    SetToken(accessToken);
+    {
+        SetToken(accessToken);
 
-    RefreshToken = refreshToken;
-    SessionId = sessionId;
+        RefreshToken = refreshToken;
+        SessionId = sessionId;
 
-    AccessTokenExpiresAtUtc =
-        DateTime.UtcNow.AddSeconds(expiresIn);
+        AccessTokenExpiresAtUtc =
+            DateTime.UtcNow.AddSeconds(expiresIn);
 
-    RefreshTokenExpiresAtUtc = refreshExpiresAtUtc;
-}
+        RefreshTokenExpiresAtUtc = refreshExpiresAtUtc;
+    }
 }

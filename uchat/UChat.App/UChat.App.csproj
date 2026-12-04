@@ -38,4 +38,8 @@
       <SubType>Code</SubType>
     </Compile>
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UChat.Crypto\UChat.Crypto.csproj" />
+  </ItemGroup>
 </Project>

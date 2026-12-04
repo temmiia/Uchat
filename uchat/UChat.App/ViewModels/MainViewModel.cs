@@ -1,3 +1,4 @@
+using UChat.Crypto.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -237,7 +238,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var color = IsViewingOwnProfile ? SelectedMascotColor : (ViewedUserProfile?.MascotColor ?? "Blue");
             var hat = IsViewingOwnProfile ? SelectedMascotHat : (ViewedUserProfile?.MascotHat ?? "None");
-            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} • {hat}";
+            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} â€¢ {hat}";
         }
     }
 
@@ -472,10 +473,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async Task InitializeAsync()
     {
+        StartEncryption();
         try
         {
             await _signalR.ConnectAsync();
             Status = "Connected";
+
+            if (SelectedConversation is { IsGroup: false } currentChat)
+                RestoreEncryptedHistory(currentChat.ConversationId);
 
             await RefreshConversationsAsync();
 
@@ -968,7 +973,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(profile.MascotHat))
             SelectMascotHat(profile.MascotHat);
 
-        // Сначала тема, потом акцент поверх неё (иначе тема затрёт сохранённый акцент)
+        // Ð¡Ð½Ð°Ñ‡Ð°Ð»Ð° Ñ‚ÐµÐ¼Ð°, Ð¿Ð¾Ñ‚Ð¾Ð¼ Ð°ÐºÑ†ÐµÐ½Ñ‚ Ð¿Ð¾Ð²ÐµÑ€Ñ… Ð½ÐµÑ‘ (Ð¸Ð½Ð°Ñ‡Ðµ Ñ‚ÐµÐ¼Ð° Ð·Ð°Ñ‚Ñ€Ñ‘Ñ‚ ÑÐ¾Ñ…Ñ€Ð°Ð½Ñ‘Ð½Ð½Ñ‹Ð¹ Ð°ÐºÑ†ÐµÐ½Ñ‚)
         SelectedThemeIndex = ThemeService.IndexOf(profile.Theme);
 
         if (!string.IsNullOrWhiteSpace(profile.AccentColor))
@@ -1191,6 +1196,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 AddMessage(message);
 
             Status = "Connected";
+
+            if (SelectedConversation is { IsGroup: false } currentChat)
+                RestoreEncryptedHistory(currentChat.ConversationId);
         }
         catch (Exception ex)
         {
@@ -1291,7 +1299,32 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private async Task DeleteMessageAsync(ChatMessage? message)
     {
         if (message is null || !message.IsOwnMessage || SelectedConversation?.ConversationId != message.ConversationId) return;
-        try { await _messagesApi.DeleteMessageAsync(message.ConversationId, message.MessageId); }
+        try
+        {
+            if (message.IsEncrypted)
+            {
+                var chat = SelectedConversation;
+
+                if (chat is null || chat.IsGroup)
+                    return;
+
+                await SendEncryptedTextAsync(
+                    message.ConversationId,
+                    chat.TargetUsername,
+                    "",
+                    EncryptedChatOperation.Delete,
+                    message.MessageId);
+
+                if (EditingMessage?.MessageId == message.MessageId)
+                    CancelEdit();
+
+                return;
+            }
+
+            await _messagesApi.DeleteMessageAsync(
+                message.ConversationId,
+                message.MessageId);
+        }
         catch (Exception ex) { Status = $"Delete error: {ex.Message}"; }
     }
 
@@ -1319,6 +1352,42 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         try
         {
+            if (!conversation.IsGroup)
+            {
+                if (editing is not null)
+                {
+                    if (!editing.IsOwnMessage ||
+                        editing.ConversationId !=
+                            conversation.ConversationId)
+                        return;
+
+                    if (!editing.IsEncrypted)
+                    {
+                        Status = "Legacy message editing is unavailable";
+                        return;
+                    }
+
+                    await SendEncryptedTextAsync(
+                        conversation.ConversationId,
+                        conversation.TargetUsername,
+                        content,
+                        EncryptedChatOperation.Edit,
+                        editing.MessageId);
+
+                    if (EditingMessage == editing)
+                        CancelEdit();
+
+                    return;
+                }
+
+                await SendEncryptedTextAsync(
+                    conversation.ConversationId,
+                    conversation.TargetUsername,
+                    content);
+
+                return;
+            }
+
             if (editing is not null)
             {
                 if (!editing.IsOwnMessage || editing.ConversationId != conversation.ConversationId) return;
@@ -1450,6 +1519,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 AddMessage(message);
 
             Status = "Reconnected";
+
+            RestoreEncryptedHistory(conversation.ConversationId);
         }
         catch (Exception ex)
         {
@@ -1470,6 +1541,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await StopEncryptionAsync();
         _signalR.MessageReceived -= OnMessageReceived;
         _signalR.MessageEdited -= OnMessageEdited;
         _signalR.MessageDeleted -= OnMessageDeleted;
@@ -1482,3 +1554,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 }
 
 public sealed record StreamWithFileName(Stream Stream, string FileName);
+
+
+
+

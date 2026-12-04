@@ -6,6 +6,9 @@ namespace UChat.App.Models;
 
 public sealed class ChatMessage
 {
+    [JsonIgnore]
+    public bool IsEncrypted { get; set; }
+
     public Guid MessageId { get; set; }
     public Guid ConversationId { get; set; }
     public string SenderAccountId { get; set; } = "";
@@ -23,5 +26,9 @@ public sealed class ChatMessage
     [JsonIgnore] public string SenderLabel { get; set; } = "";
     [JsonIgnore] public string DisplayDate => DateTime.SpecifyKind(CreatedAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM");
     [JsonIgnore] public string TimeOnly => DateTime.SpecifyKind(CreatedAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
-    [JsonIgnore] public string DisplayTime => $"{DisplayDate} {TimeOnly}";
+    [JsonIgnore]
+    public string DisplayTime => IsEncrypted
+        ? $"{DisplayDate} {TimeOnly}  🔒"
+        : $"{DisplayDate} {TimeOnly}";
 }
+

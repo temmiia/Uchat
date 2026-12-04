@@ -56,10 +56,10 @@ public sealed class JwtTokenService
     new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
 };
 
-if (sessionId.HasValue)
-{
-    claims.Add(new Claim("sid", sessionId.Value.ToString("D")));
-}
+        if (sessionId.HasValue)
+        {
+            claims.Add(new Claim("sid", sessionId.Value.ToString("D")));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
