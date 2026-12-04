@@ -16,6 +16,10 @@ public sealed class EncryptedDeliveryPump
     private readonly EncryptionApiClient _api = new();
     private readonly EncryptedOutbox _outbox;
 
+    private readonly EncryptedDeliveryRetry _retry = new();
+
+    public int DeferredDeliveryCount { get; private set; }
+
     public int PendingDeliveryCount { get; private set; }
 
     private readonly string _accountId;
@@ -62,6 +66,7 @@ public sealed class EncryptedDeliveryPump
             var pending = _outbox.GetPending();
 
             PendingDeliveryCount = pending.Length;
+            DeferredDeliveryCount = 0;
 
             var sent = 0;
 
@@ -72,6 +77,14 @@ public sealed class EncryptedDeliveryPump
 
             foreach (var delivery in deliveries)
             {
+                if (!_retry.CanAttempt(
+                        delivery.SessionId,
+                        DateTimeOffset.UtcNow))
+                {
+                    DeferredDeliveryCount++;
+                    continue;
+                }
+
                 ct.ThrowIfCancellationRequested();
                 EnsureSession();
 
@@ -101,6 +114,7 @@ public sealed class EncryptedDeliveryPump
 
                     sent++;
                     PendingDeliveryCount--;
+                    _retry.RegisterSuccess(delivery.SessionId);
                 }
                 catch (OperationCanceledException)
                     when (ct.IsCancellationRequested)
@@ -112,6 +126,12 @@ public sealed class EncryptedDeliveryPump
                     EnsureSession();
 
                     blockedSessions.Add(delivery.SessionId);
+
+                    DeferredDeliveryCount++;
+
+                    _retry.RegisterFailure(
+                        delivery.SessionId,
+                        DateTimeOffset.UtcNow);
 
                     Console.WriteLine(
                         $"Delivery deferred: " +
@@ -128,6 +148,7 @@ public sealed class EncryptedDeliveryPump
         }
     }
 }
+
 
 
 

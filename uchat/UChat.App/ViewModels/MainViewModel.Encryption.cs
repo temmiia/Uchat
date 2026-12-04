@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -75,9 +75,12 @@ public partial class MainViewModel
 
                         _encryptedChat = service;
                         IsEncryptionReady = true;
-                        EncryptionStatus = _encryptedChat.PendingDeliveryCount > 0
-                    ? $"Encrypted deliveries pending: {_encryptedChat.PendingDeliveryCount}"
-                    : "Encryption device ready";
+                        EncryptionStatus =
+                        _encryptedChat.DeferredDeliveryCount > 0
+                            ? $"Retrying deliveries ({_encryptedChat.PendingDeliveryCount} pending)"
+                            : _encryptedChat.PendingDeliveryCount > 0
+                                ? $"Sending ({_encryptedChat.PendingDeliveryCount} pending)"
+                                : "Encryption ready";
                     }
 
                     await _encryptedChat.FlushAsync(ct);
@@ -86,9 +89,12 @@ public partial class MainViewModel
                         break;
 
                     IsEncryptionReady = true;
-                    EncryptionStatus = _encryptedChat.PendingDeliveryCount > 0
-                    ? $"Encrypted deliveries pending: {_encryptedChat.PendingDeliveryCount}"
-                    : "Encryption device ready";
+                    EncryptionStatus =
+                        _encryptedChat.DeferredDeliveryCount > 0
+                            ? $"Retrying deliveries ({_encryptedChat.PendingDeliveryCount} pending)"
+                            : _encryptedChat.PendingDeliveryCount > 0
+                                ? $"Sending ({_encryptedChat.PendingDeliveryCount} pending)"
+                                : "Encryption ready";
 
                     await ReceiveEncryptedMessagesAsync(
                         _encryptedChat, ct);

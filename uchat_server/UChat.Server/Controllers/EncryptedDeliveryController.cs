@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR;
 using UChat.Server.Hubs;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -42,7 +42,10 @@ public sealed class EncryptedDeliveryController(
 
     private bool IsEnabled =>
         environment.IsDevelopment() ||
-        environment.IsEnvironment("Testing");
+        environment.IsEnvironment("Testing") ||
+        HttpContext.RequestServices
+            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+            .GetValue<bool>("E2ee:Enabled");
 
     private async Task<Guid?> GetBoundDeviceAsync(
         CancellationToken ct)

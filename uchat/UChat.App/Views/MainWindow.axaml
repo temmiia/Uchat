@@ -1,4 +1,4 @@
-﻿
+
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:UChat.App.ViewModels"
@@ -908,13 +908,21 @@
                   Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
 
         <StackPanel Orientation="Horizontal" Spacing="12">
+    <TextBlock Text="{Binding EncryptionStatus}"
+               Foreground="{DynamicResource TextBrush}"
+               FontSize="11"
+               VerticalAlignment="Center"
+               MaxWidth="240"
+               TextTrimming="CharacterEllipsis"
+               ToolTip.Tip="{Binding EncryptionStatus}"/>
+
     <Button Classes="Link"
-        Command="{Binding VerifyEncryptionCommand}"
-        IsEnabled="{Binding IsEncryptionReady}"
-        Padding="0"
-        FontSize="11"
-        Content="{Binding EncryptionStatus}"
-        ToolTip.Tip="Verify encryption devices"/>
+            Command="{Binding VerifyEncryptionCommand}"
+            IsEnabled="{Binding IsEncryptionReady}"
+            Padding="0"
+            FontSize="11"
+            Content="Verify keys"
+            ToolTip.Tip="Compare and verify device fingerprints"/>
     <Button Classes="Link"
             Content="Devices"
             FontSize="11"

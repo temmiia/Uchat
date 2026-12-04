@@ -28,7 +28,7 @@ public sealed class ChatMessage
     [JsonIgnore] public string TimeOnly => DateTime.SpecifyKind(CreatedAtUtc, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
     [JsonIgnore]
     public string DisplayTime => IsEncrypted
-        ? $"{DisplayDate} {TimeOnly}  🔒"
+        ? $"{DisplayDate} {TimeOnly} | Encrypted"
         : $"{DisplayDate} {TimeOnly}";
 }
 

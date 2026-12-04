@@ -32,7 +32,10 @@ public sealed class EncryptionController(
 
     private bool IsEnabled =>
         environment.IsDevelopment() ||
-        environment.IsEnvironment("Testing");
+        environment.IsEnvironment("Testing") ||
+        HttpContext.RequestServices
+            .GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+            .GetValue<bool>("E2ee:Enabled");
 
     [HttpPost("devices")]
     [RequestSizeLimit(16384)]

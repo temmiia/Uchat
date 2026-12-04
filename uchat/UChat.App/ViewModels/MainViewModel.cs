@@ -1124,7 +1124,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             SelectedConversation = Conversations.FirstOrDefault(
                 c => c.ConversationId == conversation.ConversationId);
 
-            CloseGroupDialog();
+            IsGroupDialogOpen = false;
+            GroupTitle = "";
+            GroupMemberUsername = "";
+            GroupError = "";
+            GroupMembers.Clear();
         }
         catch (Exception ex)
         {
@@ -1565,6 +1569,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 }
 
 public sealed record StreamWithFileName(Stream Stream, string FileName);
+
 
 
 

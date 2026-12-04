@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -28,6 +28,9 @@ public sealed class EncryptedChatService
     private readonly TransactionalSessionEstablishment _setup;
 
     private readonly EncryptedDeliveryPump _pump;
+
+    public int DeferredDeliveryCount =>
+        _pump.DeferredDeliveryCount;
 
     public int PendingDeliveryCount =>
         _pump.PendingDeliveryCount;
