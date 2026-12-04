@@ -29,6 +29,9 @@ public sealed class EncryptedChatService
 
     private readonly EncryptedDeliveryPump _pump;
 
+    public int PendingDeliveryCount =>
+        _pump.PendingDeliveryCount;
+
     private readonly string _accountId;
     private readonly string _server;
     private readonly Guid _authSessionId;
@@ -766,6 +769,7 @@ public sealed class EncryptedChatService
         return _api.AcknowledgeAsync(deliveryId, ct);
     }
 }
+
 
 
 

@@ -16,6 +16,8 @@ public sealed class EncryptedDeliveryPump
     private readonly EncryptionApiClient _api = new();
     private readonly EncryptedOutbox _outbox;
 
+    public int PendingDeliveryCount { get; private set; }
+
     private readonly string _accountId;
     private readonly string _server;
     private readonly Guid _sessionId;
@@ -58,6 +60,8 @@ public sealed class EncryptedDeliveryPump
             EnsureSession();
 
             var pending = _outbox.GetPending();
+
+            PendingDeliveryCount = pending.Length;
 
             var sent = 0;
 
@@ -105,6 +109,7 @@ public sealed class EncryptedDeliveryPump
                     _outbox.Acknowledge(delivery);
 
                     sent++;
+                    PendingDeliveryCount--;
                 }
                 catch (OperationCanceledException)
                     when (ct.IsCancellationRequested)
@@ -132,4 +137,5 @@ public sealed class EncryptedDeliveryPump
         }
     }
 }
+
 

@@ -82,6 +82,24 @@ public sealed class EncryptedDeliveryController(
             request.Payload.Length > MaxPayloadLength)
             return BadRequest();
 
+        try
+        {
+            var transport =
+                EncryptedTransportCodec.Decode(request.Payload);
+
+            if (transport.GetEnvelope().MessageId !=
+                request.MessageId)
+                return BadRequest("Envelope message ID mismatch.");
+        }
+        catch (Exception ex) when (
+            ex is CryptographicException ||
+            ex is FormatException ||
+            ex is ArgumentException ||
+            ex is System.Text.Json.JsonException)
+        {
+            return BadRequest("Invalid encrypted envelope.");
+        }
+
         // Payload is a Base64-encoded serialized E2EE envelope.
         try
         {
@@ -224,7 +242,12 @@ public sealed class EncryptedDeliveryController(
                 x.Id > afterId &&
                 db.Members.Any(m =>
                     m.ConversationId == x.ConversationId &&
-                    m.AccountId == AccountId))
+                    m.AccountId == AccountId) &&
+                db.EncryptionDevices.Any(sender =>
+                    sender.DeviceId == x.SenderDeviceId &&
+                    db.Members.Any(m =>
+                        m.ConversationId == x.ConversationId &&
+                        m.AccountId == sender.AccountId)))
             .OrderBy(x => x.Id)
             .Take(limit)
             .Select(x => new EncryptedDeliveryResponse(
@@ -261,7 +284,10 @@ public sealed class EncryptedDeliveryController(
         var delivery = await db.EncryptedDeliveries
             .SingleOrDefaultAsync(x =>
                 x.Id == id &&
-                x.RecipientDeviceId == deviceId.Value, ct);
+                x.RecipientDeviceId == deviceId.Value &&
+                db.Members.Any(m =>
+                    m.ConversationId == x.ConversationId &&
+                    m.AccountId == AccountId), ct);
 
         if (delivery is null)
             return NotFound();
@@ -289,5 +315,7 @@ public sealed class EncryptedDeliveryController(
             delivery.CreatedAtUtc,
             delivery.AcknowledgedAtUtc);
 }
+
+
 
 

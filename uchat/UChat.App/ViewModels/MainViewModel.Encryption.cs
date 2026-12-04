@@ -75,7 +75,9 @@ public partial class MainViewModel
 
                         _encryptedChat = service;
                         IsEncryptionReady = true;
-                        EncryptionStatus = "Encryption device ready";
+                        EncryptionStatus = _encryptedChat.PendingDeliveryCount > 0
+                    ? $"Encrypted deliveries pending: {_encryptedChat.PendingDeliveryCount}"
+                    : "Encryption device ready";
                     }
 
                     await _encryptedChat.FlushAsync(ct);
@@ -84,7 +86,9 @@ public partial class MainViewModel
                         break;
 
                     IsEncryptionReady = true;
-                    EncryptionStatus = "Encryption device ready";
+                    EncryptionStatus = _encryptedChat.PendingDeliveryCount > 0
+                    ? $"Encrypted deliveries pending: {_encryptedChat.PendingDeliveryCount}"
+                    : "Encryption device ready";
 
                     await ReceiveEncryptedMessagesAsync(
                         _encryptedChat, ct);
@@ -137,6 +141,7 @@ public partial class MainViewModel
             await _encryptionWorker;
     }
 }
+
 
 
 

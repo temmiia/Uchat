@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -124,14 +124,38 @@ public sealed partial class EncryptionApiIntegrationTests
             }
         }
 
-        public SendEncryptedDeliveryRequest CreateMessage() =>
-            new(
+        public static string CreatePayload(Guid messageId)
+        {
+            var header = new RatchetHeader(
                 Guid.NewGuid(),
-                ConversationId,
-                BobDevice.DeviceId,
+                Convert.ToBase64String(
+                    System.Security.Cryptography
+                        .RandomNumberGenerator.GetBytes(32)),
+                0,
+                0);
+
+            var envelope = new EncryptedMessageEnvelope(
+                messageId,
+                header,
                 Convert.ToBase64String(
                     System.Security.Cryptography
                         .RandomNumberGenerator.GetBytes(128)));
+
+            return EncryptedTransportCodec.Encode(
+                new EncryptedTransportPayload(
+                    null, envelope));
+        }
+
+        public SendEncryptedDeliveryRequest CreateMessage()
+        {
+            var messageId = Guid.NewGuid();
+
+            return new SendEncryptedDeliveryRequest(
+                messageId,
+                ConversationId,
+                BobDevice.DeviceId,
+                CreatePayload(messageId));
+        }
 
         public Task<HttpResponseMessage> SendAsync(
             SendEncryptedDeliveryRequest request) =>
@@ -336,8 +360,8 @@ public sealed partial class EncryptionApiIntegrationTests
         using var response = await peers.SendAsync(
             request with
             {
-                Payload = Convert.ToBase64String(
-                    Encoding.UTF8.GetBytes("Different payload"))
+                Payload = DeliveryPeers.CreatePayload(
+                    request.MessageId)
             });
 
         Assert.Equal(
@@ -361,7 +385,7 @@ public sealed partial class EncryptionApiIntegrationTests
 
         using var response = await peers.Eve.PostAsJsonAsync(
             "/api/e2ee/deliveries",
-            request with { MessageId = Guid.NewGuid() },
+            peers.CreateMessage(),
             Ct);
 
         Assert.Equal(
@@ -463,4 +487,113 @@ public sealed partial class EncryptionApiIntegrationTests
             HttpStatusCode.NotFound,
             send.StatusCode);
     }
+
+    [Fact]
+    public async Task Delivery_InvalidTransport_IsRejected()
+    {
+        await using var peers = new DeliveryPeers();
+
+        await peers.InitializeAsync();
+
+        var request = peers.CreateMessage() with
+        {
+            Payload = Convert.ToBase64String(
+                Encoding.UTF8.GetBytes("Invalid transport"))
+        };
+
+        using var response = await peers.SendAsync(request);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            response.StatusCode);
+
+        Assert.Empty(
+            await peers.PendingAsync(peers.Bob));
+    }
+
+    [Fact]
+    public async Task Delivery_EnvelopeIdMismatch_IsRejected()
+    {
+        await using var peers = new DeliveryPeers();
+
+        await peers.InitializeAsync();
+
+        var request = peers.CreateMessage() with
+        {
+            MessageId = Guid.NewGuid()
+        };
+
+        using var response = await peers.SendAsync(request);
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            response.StatusCode);
+
+        Assert.Empty(
+            await peers.PendingAsync(peers.Bob));
+    }
+
+    [Fact]
+    public async Task Delivery_RemovedRecipient_CannotReceive()
+    {
+        await using var peers = new DeliveryPeers();
+
+        await peers.InitializeAsync();
+
+        await peers.SendMessageAsync(
+            peers.CreateMessage());
+
+        await using var db = peers.Factory.CreateDbContext();
+
+        var member = await db.Members.SingleAsync(
+            x => x.ConversationId == peers.ConversationId &&
+                 x.AccountId == peers.BobDevice.AccountId,
+            Ct);
+
+        db.Members.Remove(member);
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Empty(
+            await peers.PendingAsync(peers.Bob));
+
+        using var response = await peers.SendAsync(
+            peers.CreateMessage());
+
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Delivery_RemovedSender_PendingIsHidden()
+    {
+        await using var peers = new DeliveryPeers();
+
+        await peers.InitializeAsync();
+
+        await peers.SendMessageAsync(
+            peers.CreateMessage());
+
+        await using var db = peers.Factory.CreateDbContext();
+
+        var member = await db.Members.SingleAsync(
+            x => x.ConversationId == peers.ConversationId &&
+                 x.AccountId == peers.AliceDevice.AccountId,
+            Ct);
+
+        db.Members.Remove(member);
+        await db.SaveChangesAsync(Ct);
+
+        Assert.Empty(
+            await peers.PendingAsync(peers.Bob));
+
+        using var response = await peers.SendAsync(
+            peers.CreateMessage());
+
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            response.StatusCode);
+    }
 }
+
+
