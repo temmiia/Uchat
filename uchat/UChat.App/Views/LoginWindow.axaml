@@ -10,10 +10,10 @@
 
     <Grid RowDefinitions="32,*">
 
-        <!-- Top bar (window drag) -->
         <Border Grid.Row="0"
                 Background="Transparent"
                 PointerPressed="OnDragAreaPointerPressed">
+
             <TextBlock Text="UChat"
                        Margin="16,0"
                        VerticalAlignment="Center"
@@ -22,7 +22,6 @@
                        FontWeight="SemiBold" />
         </Border>
 
-        <!-- Content card -->
         <Border Grid.Row="1"
                 Margin="16,4,16,16"
                 Padding="28"
@@ -34,26 +33,63 @@
 
             <StackPanel Spacing="14">
 
-                <!-- Logo: accent star on dark -->
-                <Border Width="56" Height="56"
+                <Border Width="56"
+                        Height="56"
                         CornerRadius="20"
                         Background="{DynamicResource AccentGradientBrush}"
                         HorizontalAlignment="Center">
-                    <TextBlock Text="✱"
+
+                    <TextBlock x:Name="LogoText"
+                               Text="✱"
                                FontSize="30"
                                Foreground="White"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                 </Border>
 
-                <TextBlock Text="Welcome back!"
+                <TextBlock x:Name="HeadingText"
+                           Text="Welcome back!"
                            FontSize="26"
                            FontWeight="SemiBold"
                            HorizontalAlignment="Center"
                            Foreground="{DynamicResource TextBrush}"
                            Margin="0,6,0,6" />
-                <TextBox x:Name="UsernameBox" Classes="Pill" PlaceholderText="Username" />
-                <TextBox x:Name="PasswordBox" Classes="Pill" PlaceholderText="Password" PasswordChar="*" />
+
+                <StackPanel x:Name="CredentialsPanel"
+                            Spacing="14">
+
+                    <TextBox x:Name="UsernameBox"
+                             Classes="Pill"
+                             PlaceholderText="Username" />
+
+                    <TextBox x:Name="PasswordBox"
+                             Classes="Pill"
+                             PlaceholderText="Password"
+                             PasswordChar="*" />
+                </StackPanel>
+
+                <StackPanel x:Name="TwoFactorPanel"
+                            IsVisible="False"
+                            Spacing="12">
+
+                    <TextBlock Text="Enter the code from your authenticator app or use a recovery code."
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               FontSize="13"
+                               Foreground="{DynamicResource MutedTextBrush}" />
+
+                    <TextBox x:Name="TwoFactorBox"
+                             Classes="Pill"
+                             PlaceholderText="Authentication code"
+                             MaxLength="39"
+                             HorizontalContentAlignment="Center"
+                             FontSize="16" />
+
+                    <Button Classes="Link"
+                            Content="Back to login"
+                            HorizontalAlignment="Center"
+                            Click="OnBackToLoginClick" />
+                </StackPanel>
 
                 <TextBlock x:Name="ErrorText"
                            IsVisible="False"
@@ -68,10 +104,13 @@
                         Padding="12,13"
                         HorizontalAlignment="Stretch"
                         Click="OnLoginClick" />
-                <Button Classes="Link"
+
+                <Button x:Name="RegisterButton"
+                        Classes="Link"
                         Content="Don't have an account? Sign up"
                         HorizontalAlignment="Center"
                         Click="OnRegisterClick" />
+
             </StackPanel>
         </Border>
     </Grid>

@@ -640,14 +640,14 @@
                                                     ClipToBounds="True"
                                                     Background="{DynamicResource AccentBrush}">
                                                 <Panel>
-                                                    <!-- Если аватарки нет — показываем инициалы -->
+                                                    
                                                     <TextBlock Text="{Binding Initials}"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"
                                                                FontWeight="SemiBold"
                                                                Foreground="White"
                                                                IsVisible="{Binding AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                    <!-- Если аватарка загружена — показываем изображение -->
+                                                
                                                     <Image Source="{Binding AvatarBitmap}"
                                                            Stretch="UniformToFill"
                                                            RenderOptions.BitmapInterpolationMode="HighQuality"
@@ -1098,7 +1098,50 @@
                                   VerticalScrollBarVisibility="Auto"
                                   Padding="0,0,6,0">
                         <StackPanel Spacing="14">
+<Border Classes="ProfileSection">
+    <StackPanel Spacing="12">
 
+        <Grid ColumnDefinitions="Auto,*"
+              ColumnSpacing="12">
+
+            <Border Width="44"
+                    Height="44"
+                    CornerRadius="16"
+                    Background="{DynamicResource AccentGradientBrush}">
+
+                <PathIcon Width="22"
+                          Height="22"
+                          Foreground="White"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Data="M12,1 L3,5 V11 C3,17 7,21 12,23 C17,21 21,17 21,11 V5 Z M10,16 L6,12 L8,10 L10,12 L16,6 L18,8 Z" />
+            </Border>
+
+            <StackPanel Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="4">
+
+                <TextBlock Text="Account &amp; Security"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" />
+
+                <TextBlock Text="Manage your account and active devices"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource MutedTextBrush}" />
+
+            </StackPanel>
+        </Grid>
+
+        <Button Classes="Primary"
+                Content="Manage account"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Click="OnAccountSecurityClick" />
+
+    </StackPanel>
+</Border>
                             <!-- 1. Visual Customization (Accent, Theme) -->
                             <Border Classes="ProfileSection">
                                 <StackPanel Spacing="14">

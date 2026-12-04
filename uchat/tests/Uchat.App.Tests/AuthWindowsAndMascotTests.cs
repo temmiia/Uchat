@@ -206,6 +206,7 @@ public sealed class AuthWindowsAndMascotTests : IDisposable
     [Fact]
     public async Task MainViewModel_SearchText_FiltersByDisplayNameAndTargetUsernameCaseInsensitively()
     {
+        AuthSession.SetToken("test_bearer_token");
         var conv1 = Guid.NewGuid();
         var conv2 = Guid.NewGuid();
         var conv3 = Guid.NewGuid();
@@ -260,6 +261,7 @@ public sealed class AuthWindowsAndMascotTests : IDisposable
     [Fact]
     public async Task MainViewModel_CreateGroupCommand_WhenApiFails_ExposesErrorAndResetsIsCreatingGroup()
     {
+        AuthSession.SetToken("test_bearer_token");
         using var server = new LoopbackHttpStub((_, _) =>
             (400, """{"error":"Users not found:","usernames":["unknown_buddy"]}"""));
 

@@ -2,15 +2,21 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using UChat.App.Views;
+using PdfSharp.Fonts;
 
 namespace UChat.App;
 
 public partial class App : Application
 {
     public override void Initialize()
+{
+    if (System.OperatingSystem.IsWindows())
     {
-        AvaloniaXamlLoader.Load(this);
+        GlobalFontSettings.UseWindowsFontsUnderWindows = true;
     }
+
+    AvaloniaXamlLoader.Load(this);
+}
 
     public override void OnFrameworkInitializationCompleted()
     {

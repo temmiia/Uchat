@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using UChat.Application.Auth;
 using UChat.Application.Users;
 using UChat.Server.Services;
+using UChat.Infrastructure.Data;
 
 namespace UChat.Server.Controllers;
 
@@ -32,42 +33,71 @@ public sealed class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
-    [HttpPost("register")]
-    public async Task<ActionResult<RegisterResponse>> Register(
-        [FromBody] RegisterRequest request,
-        CancellationToken cancellationToken)
+[HttpPost("register")]
+public async Task<ActionResult<RegisterResponse>> Register(
+    [FromBody] RegisterRequest request,
+    [FromServices] AppDbContext db,
+    [FromServices] TwoFactorService twoFactorService,
+    CancellationToken cancellationToken)
+{
+    Response.Headers.CacheControl = "no-store";
+
+    try
     {
-        try
-        {
-            var user = await _registerService.RegisterAsync(
-                request, cancellationToken);
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(
+                cancellationToken);
 
-            _logger.LogInformation("New user registered: UserName={UserName}, AccountId={AccountId}", user.UserName, user.AccountId);
+        var user = await _registerService.RegisterAsync(
+            request, cancellationToken);
 
-            var response = new RegisterResponse(
+        var recoveryCodes =
+            await twoFactorService.ReplaceRecoveryCodesAsync(
                 user.AccountId,
-                user.UserName,
-                user.DisplayName);
+                cancellationToken);
 
-            return StatusCode(StatusCodes.Status201Created, response);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-            when (ex.Message == "Username is already taken.")
-        {
-            return Conflict(new { error = "Username is already taken." });
-        }
+        await transaction.CommitAsync(cancellationToken);
+
+        _logger.LogInformation(
+            "New user registered: UserName={UserName}, AccountId={AccountId}",
+            user.UserName,
+            user.AccountId);
+
+        var response = new RegisterResponse(
+            user.AccountId,
+            user.UserName,
+            user.DisplayName,
+            recoveryCodes);
+
+        return StatusCode(
+            StatusCodes.Status201Created,
+            response);
     }
+    catch (ArgumentException ex)
+    {
+        return BadRequest(new
+        {
+            error = ex.Message
+        });
+    }
+    catch (InvalidOperationException ex)
+        when (ex.Message == "Username is already taken.")
+    {
+        return Conflict(new
+        {
+            error = "Username is already taken."
+        });
+    }
+}
 
-    [AllowAnonymous]
-    [HttpPost("login")]
-    [EnableRateLimiting("auth-login")]
-    public async Task<ActionResult<LoginResponse>> Login(
-        [FromBody] LoginRequest request,
-        CancellationToken cancellationToken)
+[HttpPost("login")]
+[AllowAnonymous]
+[EnableRateLimiting("auth-login")]
+public async Task<ActionResult<LoginResponse>> Login(
+    [FromBody] LoginRequest request,
+    [FromServices] AccountSessionService sessionService,
+    [FromServices] TwoFactorService twoFactorService,
+    CancellationToken cancellationToken)
     {
         var user = await _loginService.LoginAsync(
             request, cancellationToken);
@@ -85,13 +115,63 @@ public sealed class AuthController : ControllerBase
             });
         }
 
-        var token = _jwtTokenService.GenerateToken(user);
-        _logger.LogInformation("User '{UserName}' (AccountId={AccountId}) logged in successfully", user.UserName, user.AccountId);
+        Response.Headers.CacheControl = "no-store";
 
-        return Ok(new LoginResponse(
-            AccessToken: token,
-            TokenType: "Bearer",
-            ExpiresIn: 3600));
+if (await twoFactorService.IsEnabledAsync(
+        user.AccountId,
+        cancellationToken))
+{
+    if (string.IsNullOrWhiteSpace(
+            request.TwoFactorCode))
+    {
+        return Unauthorized(new
+        {
+            error = "Two-factor authentication required.",
+            code = "two_factor_required"
+        });
+    }
+
+    var verified = await twoFactorService.VerifyAsync(
+        user.AccountId,
+        request.TwoFactorCode,
+        cancellationToken);
+
+    if (!verified)
+    {
+        return Unauthorized(new
+        {
+            error = "Invalid authentication code.",
+            code = "invalid_two_factor_code"
+        });
+    }
+}
+
+        var (session, refreshToken) =
+    await sessionService.CreateAsync(
+        user.AccountId,
+        request.DeviceName,
+        HttpContext.Connection.RemoteIpAddress?.ToString(),
+        Request.Headers.UserAgent.ToString(),
+        cancellationToken);
+
+var token = _jwtTokenService.GenerateToken(
+    user,
+    session.SessionId);
+
+Response.Headers.CacheControl = "no-store";
+
+_logger.LogInformation(
+    "Account {AccountId} logged in. Session: {SessionId}",
+    user.AccountId,
+    session.SessionId);
+
+return Ok(new LoginResponse(
+    AccessToken: token,
+    TokenType: "Bearer",
+    ExpiresIn: JwtTokenService.AccessTokenLifetimeSeconds,
+    RefreshToken: refreshToken,
+    SessionId: session.SessionId,
+    RefreshTokenExpiresAtUtc: session.ExpiresAtUtc));
     }
 
     [Authorize]

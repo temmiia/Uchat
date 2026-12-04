@@ -25,7 +25,7 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             .WithUrl(NetworkConfig.HubUrl, options =>
             {
                 options.AccessTokenProvider =
-                    () => Task.FromResult(AuthSession.AccessToken);
+    () => SessionRefreshService.GetAccessTokenAsync();
             })
             .WithAutomaticReconnect()
             .Build();

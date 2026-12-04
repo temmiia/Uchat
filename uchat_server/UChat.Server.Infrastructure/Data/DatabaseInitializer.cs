@@ -20,6 +20,9 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;", cancellationToken);
 
             await EnsureColumnsExistAsync(context, cancellationToken);
+            await EnsureAccountSessionsExistAsync(context, cancellationToken);
+            await EnsureAccountSecurityExistsAsync(
+    context, cancellationToken);
         }
     }
 
@@ -84,4 +87,115 @@ public static class DatabaseInitializer
             }
         }
     }
+
+    private static async Task EnsureAccountSessionsExistAsync(
+    AppDbContext context,
+    CancellationToken cancellationToken)
+{
+    await context.Database.ExecuteSqlRawAsync(
+    """
+    CREATE TABLE IF NOT EXISTS UsedRefreshTokens (
+        TokenHash TEXT NOT NULL PRIMARY KEY,
+        SessionId TEXT NOT NULL,
+        UsedAtUtc TEXT NOT NULL,
+        FOREIGN KEY (SessionId)
+            REFERENCES AccountSessions(SessionId)
+            ON DELETE CASCADE
+    );
+    """,
+    cancellationToken);
+
+await context.Database.ExecuteSqlRawAsync(
+    """
+    CREATE INDEX IF NOT EXISTS
+        IX_UsedRefreshTokens_SessionId
+    ON UsedRefreshTokens(SessionId);
+    """,
+    cancellationToken);
+    await using var transaction =
+        await context.Database.BeginTransactionAsync(cancellationToken);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE TABLE IF NOT EXISTS AccountSessions (
+            SessionId TEXT NOT NULL PRIMARY KEY,
+            AccountId TEXT NOT NULL,
+            DeviceName TEXT NOT NULL,
+            IpAddress TEXT NULL,
+            UserAgent TEXT NULL,
+            RefreshTokenHash TEXT NOT NULL,
+            CreatedAtUtc TEXT NOT NULL,
+            LastActivityAtUtc TEXT NOT NULL,
+            ExpiresAtUtc TEXT NOT NULL,
+            RevokedAtUtc TEXT NULL,
+            FOREIGN KEY (AccountId)
+                REFERENCES Users(AccountId)
+                ON DELETE CASCADE
+        );
+        """,
+        cancellationToken);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS
+            IX_AccountSessions_RefreshTokenHash
+        ON AccountSessions (RefreshTokenHash);
+        """,
+        cancellationToken);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE INDEX IF NOT EXISTS
+            IX_AccountSessions_AccountId_RevokedAtUtc
+        ON AccountSessions (AccountId, RevokedAtUtc);
+        """,
+        cancellationToken);
+
+    await transaction.CommitAsync(cancellationToken);
+}
+
+private static async Task EnsureAccountSecurityExistsAsync(
+    AppDbContext context,
+    CancellationToken ct)
+{
+    await using var transaction =
+        await context.Database.BeginTransactionAsync(ct);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE TABLE IF NOT EXISTS AccountSecurity (
+            AccountId TEXT NOT NULL PRIMARY KEY,
+            TwoFactorEnabled INTEGER NOT NULL DEFAULT 0,
+            ProtectedSecret TEXT NULL,
+            PendingSecret TEXT NULL,
+            PendingExpiresAtUtc TEXT NULL,
+            LastUsedTimeStep INTEGER NOT NULL DEFAULT -1,
+            FOREIGN KEY (AccountId)
+                REFERENCES Users(AccountId)
+                ON DELETE CASCADE
+        );
+        """, ct);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE TABLE IF NOT EXISTS RecoveryCodes (
+            Id TEXT NOT NULL PRIMARY KEY,
+            AccountId TEXT NOT NULL,
+            CodeHash TEXT NOT NULL,
+            UsedAtUtc TEXT NULL,
+            FOREIGN KEY (AccountId)
+                REFERENCES Users(AccountId)
+                ON DELETE CASCADE
+        );
+        """, ct);
+
+    await context.Database.ExecuteSqlRawAsync(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS
+            IX_RecoveryCodes_AccountId_CodeHash
+        ON RecoveryCodes(AccountId, CodeHash);
+        """, ct);
+
+    await transaction.CommitAsync(ct);
+}
 }

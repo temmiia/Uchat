@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,87 +10,142 @@ using UChat.Infrastructure.Data;
 
 namespace UChat.Integration.Tests.Infrastructure;
 
-public class UChatWebApplicationFactory : WebApplicationFactory<Program>
+public class UChatWebApplicationFactory
+    : WebApplicationFactory<Program>
 {
-    private readonly SqliteConnection _sqliteConnection;
+    private readonly string _databaseDirectory;
+    private readonly string _connectionString;
     private readonly string _environmentName;
 
-    public UChatWebApplicationFactory(string environmentName = "Testing")
+    public UChatWebApplicationFactory(
+        string environmentName = "Testing")
     {
         _environmentName = environmentName;
-        // In-memory SQLite database connection must remain open to preserve tables
-        _sqliteConnection = new SqliteConnection("DataSource=:memory:");
-        _sqliteConnection.Open();
+
+        _databaseDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "UChat.Integration.Tests",
+            Guid.NewGuid().ToString("N"));
+
+        Directory.CreateDirectory(_databaseDirectory);
+
+        var databasePath = Path.Combine(
+            _databaseDirectory,
+            "test.db");
+
+        _connectionString =
+            $"Data Source={databasePath};Pooling=False;Default Timeout=30";
     }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    protected override void ConfigureWebHost(
+        IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environmentName);
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            config.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Jwt:Issuer"] = "UChat.Server",
-                ["Jwt:Audience"] = "UChat.Client",
-                ["Jwt:Key"] = "uchat_development_secret_key_at_least_32_bytes_long_12345"
-            });
+            config.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Jwt:Issuer"] = "UChat.Server",
+                    ["Jwt:Audience"] = "UChat.Client",
+                    ["Jwt:Key"] =
+                        "uchat_development_secret_key_at_least_32_bytes_long_12345",
+                    ["ConnectionStrings:UChat"] =
+                        _connectionString
+                });
         });
 
         builder.ConfigureServices(services =>
         {
-            // Remove existing AppDbContext and options
-            services.RemoveAll<DbContextOptions<AppDbContext>>();
+            services.RemoveAll<
+                DbContextOptions<AppDbContext>>();
+
             services.RemoveAll<AppDbContext>();
 
-            // Register in-memory SQLite DB
+            services.RemoveAll<
+                Microsoft.EntityFrameworkCore.Infrastructure
+                    .IDbContextOptionsConfiguration<AppDbContext>>();
+
             services.AddDbContext<AppDbContext>(options =>
             {
-                options.UseSqlite(_sqliteConnection);
+                options.UseSqlite(_connectionString);
             });
-
-            // Ensure database schema is created
-            var sp = services.BuildServiceProvider();
-            using var scope = sp.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            DatabaseInitializer.InitializeAsync(db).GetAwaiter().GetResult();
         });
     }
 
     public AppDbContext CreateDbContext()
-    {
-        var scope = Services.CreateScope();
-        return scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    }
+{
+    _ = Services;
 
-    public async Task<HubConnection> CreateHubConnectionAsync(string? accessToken = null)
+    var options = new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlite(_connectionString)
+        .Options;
+
+    return new AppDbContext(options);
+}
+
+    public async Task<HubConnection> CreateHubConnectionAsync(
+        string? accessToken = null)
     {
-        var hubUri = new Uri(Server.BaseAddress, "hubs/chat");
+        var hubUri = new Uri(
+            Server.BaseAddress,
+            "hubs/chat");
 
         var builder = new HubConnectionBuilder()
             .WithUrl(hubUri, options =>
             {
-                options.Transports = HttpTransportType.LongPolling;
-                options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
+                options.Transports =
+                    HttpTransportType.LongPolling;
+
+                options.HttpMessageHandlerFactory =
+                    _ => Server.CreateHandler();
 
                 if (!string.IsNullOrEmpty(accessToken))
                 {
-                    options.AccessTokenProvider = () => Task.FromResult<string?>(accessToken);
+                    options.AccessTokenProvider =
+                        () => Task.FromResult<string?>(
+                            accessToken);
                 }
             });
 
         var connection = builder.Build();
-        await connection.StartAsync(TestContext.Current.CancellationToken);
-        return connection;
+
+        try
+        {
+            await connection.StartAsync(
+                TestContext.Current.CancellationToken);
+
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+
         if (disposing)
+            CleanupDatabase();
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        CleanupDatabase();
+    }
+
+    private void CleanupDatabase()
+    {
+        if (Directory.Exists(_databaseDirectory))
         {
-            _sqliteConnection.Close();
-            _sqliteConnection.Dispose();
+            Directory.Delete(
+                _databaseDirectory,
+                recursive: true);
         }
     }
 }

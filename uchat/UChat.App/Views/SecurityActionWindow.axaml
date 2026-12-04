@@ -1,0 +1,249 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UChat.App.Views.SecurityActionWindow"
+        Title="Account Security - UChat"
+        Width="480"
+        Height="640"
+        MinWidth="400"
+        MinHeight="420"
+        CanResize="True"
+        WindowDecorations="BorderOnly"
+        WindowState="Normal"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}">
+
+    <Grid RowDefinitions="40,*">
+
+        <!-- Custom title bar -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto,Auto,Auto"
+              Margin="12,4">
+
+            <Border Background="Transparent"
+                    PointerPressed="OnDragAreaPointerPressed">
+
+                <TextBlock Text="✱  UChat / Security"
+                           Margin="8,0"
+                           VerticalAlignment="Center"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource MutedTextBrush}" />
+            </Border>
+
+            <Button Grid.Column="1"
+                    Classes="WindowControl"
+                    Content="−"
+                    ToolTip.Tip="Minimize"
+                    Click="OnMinimizeClick" />
+
+            <Button Grid.Column="2"
+                    Classes="WindowControl"
+                    Content="□"
+                    ToolTip.Tip="Maximize / Restore"
+                    Click="OnMaximizeClick" />
+
+            <Button Grid.Column="3"
+                    Classes="WindowControl WindowClose"
+                    Content="×"
+                    ToolTip.Tip="Close"
+                    Click="OnCloseClick" />
+
+        </Grid>
+
+        <!-- Main content -->
+        <Border Grid.Row="1"
+                Margin="12,0,12,12"
+                Padding="24"
+                CornerRadius="28"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushMagic}"
+                BorderThickness="1">
+
+            <Grid RowDefinitions="*,Auto"
+                  RowSpacing="16">
+
+                <ScrollViewer Grid.Row="0"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+
+                    <StackPanel Spacing="16">
+
+                        <!-- Security icon -->
+                        <Border Width="60"
+                                Height="60"
+                                CornerRadius="22"
+                                HorizontalAlignment="Center"
+                                Background="{DynamicResource AccentGradientBrush}">
+
+                            <PathIcon Width="30"
+                                      Height="30"
+                                      Foreground="White"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Data="M12,1 L3,5 V11 C3,17 7,21 12,23 C17,21 21,17 21,11 V5 Z M10,16 L6,12 L8,10 L10,12 L16,6 L18,8 Z" />
+
+                        </Border>
+
+                        <TextBlock x:Name="HeadingText"
+                                   FontSize="24"
+                                   FontWeight="SemiBold"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextBrush}" />
+
+                        <TextBlock x:Name="DescriptionText"
+                                   FontSize="13"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedTextBrush}" />
+
+                        <!-- Password confirmation -->
+                        <Border Classes="ProfileSection"
+                                Padding="16">
+
+                            <StackPanel Spacing="12">
+
+                                <TextBlock Text="Verify your identity"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextBrush}" />
+
+                                <TextBox x:Name="PasswordBox"
+                                         Classes="Pill"
+                                         PasswordChar="*"
+                                         PlaceholderText="Current password" />
+
+                                <StackPanel x:Name="NewPasswordPanel"
+                                            IsVisible="False"
+                                            Spacing="12">
+
+                                    <TextBlock Text="New password"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+
+                                    <TextBox x:Name="NewPasswordBox"
+                                             Classes="Pill"
+                                             PasswordChar="*"
+                                             PlaceholderText="New password" />
+
+                                    <TextBox x:Name="ConfirmPasswordBox"
+                                             Classes="Pill"
+                                             PasswordChar="*"
+                                             PlaceholderText="Confirm new password" />
+
+                                    <TextBlock Text="Use at least 12 characters."
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+
+                                </StackPanel>
+
+                            </StackPanel>
+
+                        </Border>
+
+                        <!-- Authenticator setup -->
+                        <StackPanel x:Name="QrPanel"
+                                    IsVisible="False"
+                                    Spacing="12">
+
+                            <Border Classes="ProfileSection"
+                                    Padding="18">
+
+                                <StackPanel Spacing="14">
+
+                                    <TextBlock Text="Scan QR code"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               TextAlignment="Center"
+                                               Foreground="{DynamicResource TextBrush}" />
+
+                                    <TextBlock Text="Open your authenticator app and add a new account."
+                                               FontSize="12"
+                                               TextWrapping="Wrap"
+                                               TextAlignment="Center"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+
+                                    <Border Background="White"
+                                            Padding="14"
+                                            CornerRadius="20"
+                                            HorizontalAlignment="Center">
+
+                                        <Image x:Name="QrImage"
+                                               Width="190"
+                                               Height="190" />
+
+                                    </Border>
+
+                                    <TextBlock Text="Or enter this key manually"
+                                               FontSize="12"
+                                               TextAlignment="Center"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+
+                                    <Border Background="{DynamicResource FieldBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushMagic}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="12">
+
+                                        <SelectableTextBlock x:Name="SecretText"
+                                                             FontFamily="monospace"
+                                                             FontSize="13"
+                                                             TextWrapping="Wrap"
+                                                             TextAlignment="Center"
+                                                             Foreground="{DynamicResource TextBrush}" />
+
+                                    </Border>
+
+                                </StackPanel>
+
+                            </Border>
+
+                        </StackPanel>
+
+                        <!-- Authentication code -->
+                        <TextBox x:Name="CodeBox"
+                                 Classes="Pill"
+                                 IsVisible="False"
+                                 MaxLength="39"
+                                 HorizontalContentAlignment="Center"
+                                 PlaceholderText="Authentication or recovery code" />
+
+                    </StackPanel>
+
+                </ScrollViewer>
+
+                <!-- Fixed footer -->
+                <StackPanel Grid.Row="1"
+                            Spacing="10">
+
+                    <TextBlock x:Name="ErrorText"
+                               IsVisible="False"
+                               TextWrapping="Wrap"
+                               FontSize="12"
+                               Foreground="{DynamicResource DangerBrush}" />
+
+                    <Button x:Name="ConfirmButton"
+                            Classes="Primary"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            MinHeight="44"
+                            Padding="16,12"
+                            Click="OnConfirmClick"
+                            Content="Continue" />
+
+                    <Button x:Name="CancelButton"
+                            Classes="SecuritySecondary"
+                            HorizontalAlignment="Stretch"
+                            Click="OnCancelClick"
+                            Content="Cancel" />
+
+                </StackPanel>
+
+            </Grid>
+
+        </Border>
+
+    </Grid>
+
+</Window>
