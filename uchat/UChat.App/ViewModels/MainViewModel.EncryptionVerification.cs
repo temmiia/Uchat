@@ -1,6 +1,7 @@
-using System;
-using System.Threading.Tasks;
+﻿using System;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.Input;
@@ -25,78 +26,143 @@ public partial class MainViewModel
         var service = _encryptedChat;
         var local = _localEncryptionDevice;
 
-        if (chat is null || chat.IsGroup ||
-            service is null || local is null ||
-            string.IsNullOrWhiteSpace(chat.TargetUsername))
+        if (chat is null || service is null || local is null)
         {
-            Status = "Select a direct chat with encryption available";
+            Status = "Encryption is not ready";
             return;
         }
 
         try
         {
             var ct = _encryptionLifetime.Token;
+            var accountId = local.AccountId;
 
-            var profile = await _usersApi.GetUserProfileAsync(
-                chat.TargetUsername, ct);
+            var members = await new ConversationsApiClient()
+                .GetEncryptionMembersAsync(
+                    chat.ConversationId, ct);
 
-            if (profile is null)
+            var accounts = new HashSet<string>(
+                members.Select(x => x.AccountId));
+
+            if (!accounts.Contains(accountId))
                 throw new InvalidOperationException(
-                    "User profile unavailable.");
-
-            var devices = await service.GetDevicesAsync(
-                profile.AccountId, ct);
-
-            if (devices.Length == 0)
-            {
-                Status = "Recipient has no encryption devices";
-                return;
-            }
+                    "Conversation membership changed.");
 
             if (Application.Current?.ApplicationLifetime
-                is not IClassicDesktopStyleApplicationLifetime desktop ||
-                desktop.Windows.OfType<UChat.App.Views.MainWindow>().FirstOrDefault(w => w.IsVisible) is null)
-            {
+                is not IClassicDesktopStyleApplicationLifetime desktop)
                 return;
-            }
 
-            foreach (var device in devices)
+            var owner = desktop.Windows
+                .OfType<MainWindow>()
+                .FirstOrDefault(w => w.IsVisible);
+
+            if (owner is null)
+                return;
+
+            foreach (var member in members)
             {
-                var state = await service.CheckTrustAsync(
-                    device, ct);
-
-                if (state == IdentityTrustStatus.Changed)
-                {
-                    Status = "WARNING: Encryption identity changed";
-                    return;
-                }
-
-                if (state == IdentityTrustStatus.Trusted)
+                if (member.AccountId == accountId)
                     continue;
 
-                var window = new EncryptionVerificationWindow(
-                    local, device);
+                var devices = await service.GetDevicesAsync(
+                    member.AccountId, ct);
 
-                var accepted = await window.ShowDialog<bool>(
-                    desktop.Windows.OfType<UChat.App.Views.MainWindow>().FirstOrDefault(w => w.IsVisible));
+                if (devices.Length == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"{member.Username} has no encryption devices.");
+                }
 
-                if (!accepted)
-                    return;
+                foreach (var device in devices)
+                {
+                    ct.ThrowIfCancellationRequested();
 
-                ct.ThrowIfCancellationRequested();
+                    if (device.AccountId != member.AccountId)
+                        throw new InvalidOperationException(
+                            "Device account mismatch.");
 
-                await service.TrustDeviceAsync(device, ct);
+                    var state = await service.CheckTrustAsync(
+                        device, ct);
+
+                    if (state == IdentityTrustStatus.Changed)
+                    {
+                        Status =
+                            $"WARNING: Identity changed: {member.Username}";
+
+                        return;
+                    }
+
+                    if (state == IdentityTrustStatus.Trusted)
+                        continue;
+
+                    Status =
+                        $"Verify {member.Username}: {device.DeviceName}";
+
+                    var window =
+                        new EncryptionVerificationWindow(
+                            local, device);
+
+                    var accepted =
+                        await window.ShowDialog<bool>(owner);
+
+                    if (!accepted)
+                    {
+                        Status = "Verification cancelled";
+                        return;
+                    }
+
+                    ct.ThrowIfCancellationRequested();
+
+                    if (_encryptedChat != service ||
+                        _localEncryptionDevice?.DeviceId !=
+                            local.DeviceId ||
+                        SelectedConversation?.ConversationId !=
+                            chat.ConversationId)
+                    {
+                        throw new InvalidOperationException(
+                            "Encryption session changed.");
+                    }
+
+                    var currentMembers =
+                        await new ConversationsApiClient()
+                            .GetEncryptionMembersAsync(
+                                chat.ConversationId, ct);
+
+                    if (!currentMembers.Any(x =>
+                        x.AccountId == member.AccountId))
+                    {
+                        throw new InvalidOperationException(
+                            "Member is no longer available.");
+                    }
+
+                    var currentDevices =
+                        await service.GetDevicesAsync(
+                            member.AccountId, ct);
+
+                    var current = currentDevices.SingleOrDefault(x =>
+                        x.AccountId == member.AccountId &&
+                        x.DeviceId == device.DeviceId &&
+                        x.IdentityPublicKey ==
+                            device.IdentityPublicKey);
+
+                    if (current is null)
+                        throw new InvalidOperationException(
+                            "Device identity changed.");
+
+                    await service.TrustDeviceAsync(current, ct);
+                }
             }
 
-            Status = "Encryption devices verified";
+            Status = chat.IsGroup
+                ? "Group encryption devices verified"
+                : "Encryption devices verified";
+
+            WakeEncryption();
         }
         catch (Exception ex)
         {
             Status = $"Verification failed: {ex.Message}";
-            System.Diagnostics.Debug.WriteLine(ex.ToString());
             Console.WriteLine(ex.ToString());
         }
     }
 }
-
-

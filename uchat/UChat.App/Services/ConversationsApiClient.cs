@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -87,6 +87,27 @@ public sealed class ConversationsApiClient
                 "Empty API response.");
     }
 
+    public async Task<EncryptionMemberResponse[]>
+        GetEncryptionMembersAsync(
+            Guid conversationId,
+            System.Threading.CancellationToken ct = default)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Get,
+            $"api/conversations/{conversationId:D}/encryption-members");
+
+        using var response =
+            await NetworkConfig.Http.SendAsync(request, ct);
+
+        await EnsureSuccessAsync(response);
+
+        return await response.Content
+            .ReadFromJsonAsync<EncryptionMemberResponse[]>(
+                cancellationToken: ct)
+            ?? throw new InvalidOperationException(
+                "Empty encryption membership response.");
+    }
+
     private static async Task EnsureSuccessAsync(
         HttpResponseMessage response)
     {
@@ -124,3 +145,4 @@ public sealed class ConversationsApiClient
         throw new InvalidOperationException(error);
     }
 }
+

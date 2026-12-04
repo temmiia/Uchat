@@ -1,4 +1,4 @@
-using Avalonia.Markup.Xaml.MarkupExtensions;
+﻿using Avalonia.Markup.Xaml.MarkupExtensions;
 using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -61,8 +61,11 @@ public sealed class EncryptionVerificationWindow : Window
         panel.Children.Add(Label("Verify encryption keys", 24));
 
         panel.Children.Add(Label(
-            "Compare these keys directly with the other person. " +
-            "Do not confirm if they differ."));
+            local.AccountId == remote.AccountId
+                ? "Compare these keys on both of your devices. " +
+                  "Do not confirm if they differ."
+                : "Compare these keys directly with the other person. " +
+                  "Do not confirm if they differ."));
 
         panel.Children.Add(Label("Your device key"));
         panel.Children.Add(Key(local.IdentityPublicKey));
@@ -112,4 +115,5 @@ public sealed class EncryptionVerificationWindow : Window
         };
     }
 }
+
 

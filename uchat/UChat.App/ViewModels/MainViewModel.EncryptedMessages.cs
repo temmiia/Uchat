@@ -24,6 +24,46 @@ public partial class MainViewModel
 
         var ct = _encryptionLifetime.Token;
 
+        var chat = SelectedConversation;
+
+        if (chat is null ||
+            chat.ConversationId != conversationId)
+            throw new InvalidOperationException(
+                "Conversation changed.");
+
+        if (chat.IsGroup)
+        {
+            await service.QueueGroupMessageAsync(
+                conversationId,
+                content,
+                ct,
+                operation,
+                targetMessageId);
+
+            if (SelectedConversation?.ConversationId ==
+                    conversationId &&
+                MessageText.Trim() == content)
+            {
+                MessageText = "";
+            }
+
+            WakeEncryption();
+            RestoreEncryptedHistory(conversationId);
+
+            Status = operation switch
+            {
+                EncryptedChatOperation.Edit =>
+                    "Encrypted group edit queued",
+
+                EncryptedChatOperation.Delete =>
+                    "Encrypted group deletion queued",
+
+                _ => "Encrypted group message queued"
+            };
+
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(username))
             throw new InvalidOperationException(
                 "Recipient username is missing.");
@@ -95,6 +135,7 @@ public partial class MainViewModel
         };
     }
 }
+
 
 
 

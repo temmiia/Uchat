@@ -1,4 +1,4 @@
-using UChat.Server.Services;
+﻿using UChat.Server.Services;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -349,6 +349,47 @@ public sealed class ConversationsController : ControllerBase
         return Ok(ToResponse(conversation, accountId));
     }
 
+    public sealed record EncryptionMemberResponse(
+        string AccountId,
+        string Username,
+        string Role);
+
+    [HttpGet("{conversationId:guid}/encryption-members")]
+    [ResponseCache(
+        NoStore = true,
+        Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetEncryptionMembers(
+        Guid conversationId,
+        CancellationToken ct)
+    {
+        var accountId = CurrentAccountId;
+
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized();
+
+        var conversation = await _db.Conversations
+            .AsNoTracking()
+            .Include(c => c.Members)
+                .ThenInclude(m => m.User)
+            .SingleOrDefaultAsync(c =>
+                c.ConversationId == conversationId &&
+                c.Members.Any(m =>
+                    m.AccountId == accountId), ct);
+
+        if (conversation is null)
+            return NotFound();
+
+        var members = conversation.Members
+            .OrderBy(m => m.AccountId)
+            .Select(m => new EncryptionMemberResponse(
+                m.AccountId,
+                m.User.UserName,
+                m.Role.ToString()))
+            .ToArray();
+
+        return Ok(members);
+    }
+
     private static ConversationResponse ToResponse(
         Conversation conversation,
         string accountId)
@@ -379,3 +420,4 @@ public sealed class ConversationsController : ControllerBase
             targetAvatar);
     }
 }
+

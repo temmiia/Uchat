@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.SignalR;
+﻿using Microsoft.AspNetCore.SignalR;
 using UChat.Server.Hubs;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -121,7 +121,8 @@ public sealed class EncryptedDeliveryController(
 
         var allowed = await db.Conversations.AnyAsync(c =>
             c.ConversationId == request.ConversationId &&
-            c.Type == ConversationType.Direct &&
+            (c.Type == ConversationType.Direct ||
+             c.Type == ConversationType.Group) &&
             c.Members.Any(m =>
                 m.AccountId == AccountId) &&
             c.Members.Any(m =>
@@ -288,4 +289,5 @@ public sealed class EncryptedDeliveryController(
             delivery.CreatedAtUtc,
             delivery.AcknowledgedAtUtc);
 }
+
 

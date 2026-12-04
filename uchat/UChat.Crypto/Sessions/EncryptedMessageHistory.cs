@@ -44,7 +44,10 @@ public sealed class EncryptedMessageHistory(
                 var normalized = content with
                 {
                     RecipientDeviceId =
-                        existing.Content.RecipientDeviceId
+                        existing.Content.RecipientDeviceId,
+                    DeliveryAccountId =
+                        existing.Content.DeliveryAccountId,
+                    Version = existing.Content.Version
                 };
 
                 if (existing.Content != normalized)
@@ -111,5 +114,6 @@ public sealed class EncryptedMessageHistory(
         });
     }
 }
+
 
 

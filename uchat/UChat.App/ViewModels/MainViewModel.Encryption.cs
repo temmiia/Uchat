@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -89,7 +89,7 @@ public partial class MainViewModel
                     await ReceiveEncryptedMessagesAsync(
                         _encryptedChat, ct);
 
-                    if (SelectedConversation is { IsGroup: false } chat)
+                    if (SelectedConversation is { } chat)
                         RestoreEncryptedHistory(chat.ConversationId);
 
                     await WaitForEncryptionAsync(ct);
@@ -137,6 +137,7 @@ public partial class MainViewModel
             await _encryptionWorker;
     }
 }
+
 
 
 

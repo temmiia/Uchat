@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -112,6 +112,10 @@ public partial class MainViewModel
         {
             var content = entry.Content;
 
+            if ((content.Version == 4) !=
+                SelectedConversation.IsGroup)
+                continue;
+
             var existing = Messages.FirstOrDefault(x =>
                 x.MessageId == content.ClientMessageId &&
                 x.IsEncrypted &&
@@ -146,6 +150,18 @@ public partial class MainViewModel
                 Messages[Messages.IndexOf(existing)] =
                     Prepare(message);
             }
+        }
+        var ordered = Messages
+            .OrderBy(x => x.CreatedAtUtc)
+            .ThenBy(x => x.MessageId)
+            .ToArray();
+
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var index = Messages.IndexOf(ordered[i]);
+
+            if (index >= 0 && index != i)
+                Messages.Move(index, i);
         }
     }
 }

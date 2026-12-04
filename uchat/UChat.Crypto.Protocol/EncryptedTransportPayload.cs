@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace UChat.Crypto.Protocol;
@@ -21,7 +21,8 @@ public sealed record EncryptedChatContent(
     int Version = 1,
     EncryptedChatOperation Operation = EncryptedChatOperation.Message,
     Guid? TargetMessageId = null,
-    long Revision = 0);
+    long Revision = 0,
+    string? DeliveryAccountId = null);
 
 public static class EncryptedChatContentCodec
 {
@@ -66,13 +67,13 @@ public static class EncryptedChatContentCodec
         var validOperation = content.Operation switch
         {
             EncryptedChatOperation.Message =>
-                content.Version == 1 &&
+                (content.Version is 1 or 3 or 4) &&
                 content.TargetMessageId is null &&
                 content.Revision == 0 &&
                 !string.IsNullOrWhiteSpace(content.Text),
 
             EncryptedChatOperation.Edit =>
-                content.Version == 2 &&
+                (content.Version is 2 or 3 or 4) &&
                 content.TargetMessageId.HasValue &&
                 content.TargetMessageId.Value != Guid.Empty &&
                 content.TargetMessageId.Value != content.ClientMessageId &&
@@ -80,7 +81,7 @@ public static class EncryptedChatContentCodec
                 !string.IsNullOrWhiteSpace(content.Text),
 
             EncryptedChatOperation.Delete =>
-                content.Version == 2 &&
+                (content.Version is 2 or 3 or 4) &&
                 content.TargetMessageId.HasValue &&
                 content.TargetMessageId.Value != Guid.Empty &&
                 content.TargetMessageId.Value != content.ClientMessageId &&
@@ -90,11 +91,39 @@ public static class EncryptedChatContentCodec
             _ => false
         };
 
+        if (content.Version == 4)
+        {
+            if (content.RecipientAccountId !=
+                    content.ConversationId.ToString("D") ||
+                string.IsNullOrWhiteSpace(content.DeliveryAccountId) ||
+                content.DeliveryAccountId.Length > 128 ||
+                content.SenderDeviceId == content.RecipientDeviceId)
+            {
+                throw new CryptographicException(
+                    "Invalid encrypted group address.");
+            }
+        }
+        else if (content.Version == 3)
+        {
+            if (string.IsNullOrWhiteSpace(content.DeliveryAccountId) ||
+                (content.DeliveryAccountId != content.SenderAccountId &&
+                 content.DeliveryAccountId != content.RecipientAccountId))
+            {
+                throw new CryptographicException(
+                    "Invalid synchronization address.");
+            }
+        }
+        else if (content.DeliveryAccountId is not null)
+        {
+            throw new CryptographicException(
+                "Unexpected synchronization address.");
+        }
+
         if (!validOperation)
             throw new CryptographicException(
                 "Invalid encrypted chat operation.");
 
-        if (content.Version is not (1 or 2) ||
+        if (content.Version is not (1 or 2 or 3 or 4) ||
             content.ConversationId == Guid.Empty ||
             content.ClientMessageId == Guid.Empty ||
             content.SenderDeviceId == Guid.Empty ||
@@ -182,4 +211,6 @@ public static class EncryptedTransportCodec
         }
     }
 }
+
+
 

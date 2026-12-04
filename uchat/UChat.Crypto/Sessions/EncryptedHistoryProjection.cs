@@ -1,4 +1,4 @@
-using UChat.Crypto.Protocol;
+﻿using UChat.Crypto.Protocol;
 
 namespace UChat.Crypto.Sessions;
 
@@ -25,6 +25,8 @@ public static class EncryptedHistoryProjection
 
             var authorized = mutations[content.ClientMessageId]
                 .Where(x =>
+                    (x.Content.Version == 4) ==
+                        (content.Version == 4) &&
                     x.Content.ConversationId ==
                         content.ConversationId &&
                     x.Content.SenderAccountId ==
@@ -73,3 +75,4 @@ public static class EncryptedHistoryProjection
             .ToArray();
     }
 }
+

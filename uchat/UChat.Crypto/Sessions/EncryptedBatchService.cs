@@ -24,7 +24,7 @@ public sealed class EncryptedBatchService(
     {
         ArgumentNullException.ThrowIfNull(targets);
 
-        if (targets.Count == 0 || targets.Count > 10)
+        if (targets.Count == 0 || targets.Count > (content.Version == 4 ? 199 : 19))
             throw new ArgumentException(
                 "Invalid device count.");
 
@@ -44,8 +44,10 @@ public sealed class EncryptedBatchService(
 
         foreach (var target in targets)
         {
-            if (target.Address.AccountId !=
-                    content.RecipientAccountId ||
+            if ((content.Version != 4 && target.Address.AccountId !=
+                    content.RecipientAccountId &&
+                 target.Address.AccountId !=
+                    content.SenderAccountId) ||
                 target.Address.DeviceId == sender.Address.DeviceId ||
                 target.SessionId.HasValue ==
                     (target.Bundle is not null))
@@ -61,8 +63,15 @@ public sealed class EncryptedBatchService(
             {
                 var addressedContent = content with
                 {
-                    RecipientDeviceId =
-                        target.Address.DeviceId
+                    RecipientDeviceId = target.Address.DeviceId,
+                    Version = content.Version == 4 ? 4 : content.Version == 3 ||
+                        target.Address.AccountId ==
+                            content.SenderAccountId
+                            ? 3 : content.Version,
+                    DeliveryAccountId = content.Version is 3 or 4 ||
+                        target.Address.AccountId ==
+                            content.SenderAccountId
+                            ? target.Address.AccountId : null
                 };
 
                 var plaintext =
@@ -124,3 +133,5 @@ public sealed class EncryptedBatchService(
         });
     }
 }
+
+

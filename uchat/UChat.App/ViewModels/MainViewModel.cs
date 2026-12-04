@@ -1,4 +1,4 @@
-using UChat.Crypto.Protocol;
+﻿using UChat.Crypto.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -238,7 +238,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var color = IsViewingOwnProfile ? SelectedMascotColor : (ViewedUserProfile?.MascotColor ?? "Blue");
             var hat = IsViewingOwnProfile ? SelectedMascotHat : (ViewedUserProfile?.MascotHat ?? "None");
-            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} â€¢ {hat}";
+            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} Ã¢â‚¬Â¢ {hat}";
         }
     }
 
@@ -479,7 +479,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             await _signalR.ConnectAsync();
             Status = "Connected";
 
-            if (SelectedConversation is { IsGroup: false } currentChat)
+            if (SelectedConversation is { } currentChat)
                 RestoreEncryptedHistory(currentChat.ConversationId);
 
             await RefreshConversationsAsync();
@@ -973,7 +973,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(profile.MascotHat))
             SelectMascotHat(profile.MascotHat);
 
-        // Ð¡Ð½Ð°Ñ‡Ð°Ð»Ð° Ñ‚ÐµÐ¼Ð°, Ð¿Ð¾Ñ‚Ð¾Ð¼ Ð°ÐºÑ†ÐµÐ½Ñ‚ Ð¿Ð¾Ð²ÐµÑ€Ñ… Ð½ÐµÑ‘ (Ð¸Ð½Ð°Ñ‡Ðµ Ñ‚ÐµÐ¼Ð° Ð·Ð°Ñ‚Ñ€Ñ‘Ñ‚ ÑÐ¾Ñ…Ñ€Ð°Ð½Ñ‘Ð½Ð½Ñ‹Ð¹ Ð°ÐºÑ†ÐµÐ½Ñ‚)
+        // ÃÂ¡ÃÂ½ÃÂ°Ã‘â€¡ÃÂ°ÃÂ»ÃÂ° Ã‘â€šÃÂµÃÂ¼ÃÂ°, ÃÂ¿ÃÂ¾Ã‘â€šÃÂ¾ÃÂ¼ ÃÂ°ÃÂºÃ‘â€ ÃÂµÃÂ½Ã‘â€š ÃÂ¿ÃÂ¾ÃÂ²ÃÂµÃ‘â‚¬Ã‘â€¦ ÃÂ½ÃÂµÃ‘â€˜ (ÃÂ¸ÃÂ½ÃÂ°Ã‘â€¡ÃÂµ Ã‘â€šÃÂµÃÂ¼ÃÂ° ÃÂ·ÃÂ°Ã‘â€šÃ‘â‚¬Ã‘â€˜Ã‘â€š Ã‘ÂÃÂ¾Ã‘â€¦Ã‘â‚¬ÃÂ°ÃÂ½Ã‘â€˜ÃÂ½ÃÂ½Ã‘â€¹ÃÂ¹ ÃÂ°ÃÂºÃ‘â€ ÃÂµÃÂ½Ã‘â€š)
         SelectedThemeIndex = ThemeService.IndexOf(profile.Theme);
 
         if (!string.IsNullOrWhiteSpace(profile.AccentColor))
@@ -1197,7 +1197,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
             Status = "Connected";
 
-            if (SelectedConversation is { IsGroup: false } currentChat)
+            if (SelectedConversation is { } currentChat)
                 RestoreEncryptedHistory(currentChat.ConversationId);
         }
         catch (Exception ex)
@@ -1305,7 +1305,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var chat = SelectedConversation;
 
-                if (chat is null || chat.IsGroup)
+                if (chat is null)
                     return;
 
                 await SendEncryptedTextAsync(
@@ -1333,83 +1333,65 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (SelectedConversation is null)
         {
-            if (FilteredConversations.Count > 0)
-            {
-                SelectedConversation = FilteredConversations[0];
-            }
-            else
+            if (FilteredConversations.Count == 0)
             {
                 Status = "Select or create a conversation first";
                 return;
             }
+
+            SelectedConversation = FilteredConversations[0];
         }
 
         var conversation = SelectedConversation;
         var content = MessageText.Trim();
         var editing = EditingMessage;
 
-        if (conversation is null || content.Length == 0 || content.Length > 4000) return;
+        if (conversation is null ||
+            content.Length == 0 ||
+            content.Length > 4000)
+            return;
 
         try
         {
-            if (!conversation.IsGroup)
+            if (editing is not null)
             {
-                if (editing is not null)
+                if (!editing.IsOwnMessage ||
+                    editing.ConversationId !=
+                        conversation.ConversationId)
+                    return;
+
+                if (!editing.IsEncrypted)
                 {
-                    if (!editing.IsOwnMessage ||
-                        editing.ConversationId !=
-                            conversation.ConversationId)
-                        return;
-
-                    if (!editing.IsEncrypted)
-                    {
-                        Status = "Legacy message editing is unavailable";
-                        return;
-                    }
-
-                    await SendEncryptedTextAsync(
-                        conversation.ConversationId,
-                        conversation.TargetUsername,
-                        content,
-                        EncryptedChatOperation.Edit,
-                        editing.MessageId);
-
-                    if (EditingMessage == editing)
-                        CancelEdit();
-
+                    Status = "Legacy message editing is unavailable";
                     return;
                 }
 
                 await SendEncryptedTextAsync(
                     conversation.ConversationId,
                     conversation.TargetUsername,
-                    content);
+                    content,
+                    EncryptedChatOperation.Edit,
+                    editing.MessageId);
+
+                if (EditingMessage == editing)
+                    CancelEdit();
 
                 return;
             }
 
-            if (editing is not null)
-            {
-                if (!editing.IsOwnMessage || editing.ConversationId != conversation.ConversationId) return;
-
-                await _messagesApi.EditMessageAsync(conversation.ConversationId, editing.MessageId, content);
-
-                CancelEdit();
-                return;
-            }
-
-            await _signalR.SendMessageAsync(conversation.ConversationId, content);
-            MessageText = "";
+            await SendEncryptedTextAsync(
+                conversation.ConversationId,
+                conversation.TargetUsername,
+                content);
         }
         catch (Exception ex)
         {
             Status = $"Send error: {ex.Message}";
         }
     }
-
     private ChatMessage Prepare(ChatMessage message)
     {
-        if (_edits.TryGetValue(
+        if (!message.IsEncrypted && _edits.TryGetValue(
                 message.MessageId,
                 out var edited)
             && edited.EditedAtUtc >=
@@ -1443,6 +1425,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void OnMessageEdited(ChatMessage message) => Dispatcher.UIThread.Post(() =>
     {
+        if (Messages.Any(m =>
+            m.MessageId == message.MessageId &&
+            m.IsEncrypted))
+            return;
+
         if (SelectedConversation?.ConversationId != message.ConversationId || _deleted.Contains(message.MessageId)) return;
         if (_edits.TryGetValue(message.MessageId, out var previous) && previous.EditedAtUtc > message.EditedAtUtc) return;
         _edits[message.MessageId] = message;
@@ -1453,6 +1440,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void OnMessageDeleted(MessageDeletedEvent message) => Dispatcher.UIThread.Post(() =>
     {
+        if (Messages.Any(m =>
+            m.MessageId == message.MessageId &&
+            m.IsEncrypted))
+            return;
+
         if (SelectedConversation?.ConversationId != message.ConversationId) return;
         _deleted.Add(message.MessageId);
         _edits.Remove(message.MessageId);
@@ -1473,14 +1465,33 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void AddMessage(ChatMessage message)
     {
-        if (_deleted.Contains(message.MessageId) || Messages.Any(m => m.MessageId == message.MessageId))
+        var existing = Messages.FirstOrDefault(
+            m => m.MessageId == message.MessageId);
+
+        if (message.IsEncrypted)
+        {
+            _deleted.Remove(message.MessageId);
+            _edits.Remove(message.MessageId);
+
+            if (existing is not null)
+            {
+                if (!existing.IsEncrypted)
+                    Messages[Messages.IndexOf(existing)] =
+                        Prepare(message);
+
+                return;
+            }
+        }
+        else if (existing is not null ||
+                 _deleted.Contains(message.MessageId))
+        {
             return;
+        }
 
         Messages.Add(Prepare(message));
 
         LoadOlderMessagesCommand.NotifyCanExecuteChanged();
     }
-
     private void OnReconnected()
     {
         Dispatcher.UIThread.Post(() =>
@@ -1554,6 +1565,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 }
 
 public sealed record StreamWithFileName(Stream Stream, string FileName);
+
+
 
 
 
