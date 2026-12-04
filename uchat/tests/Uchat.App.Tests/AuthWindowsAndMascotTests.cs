@@ -23,6 +23,7 @@ public sealed class AuthWindowsAndMascotTests : IDisposable
     {
         _originalBaseUrl = NetworkConfig.BaseUrl;
         AuthSession.Clear();
+        AvaloniaTestApp.Initialize();
     }
 
     public void Dispose()

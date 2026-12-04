@@ -121,31 +121,60 @@ public class ChatHubTests
     {
         var ct = TestContext.Current.CancellationToken;
         var (db, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+
         await using var _ = connection;
         await using var __ = db;
 
         var alice = new User("acc_alice", "alice", "Alice", "hash1");
         var bob = new User("acc_bob", "bob", "Bob", "hash2");
+        var charlie = new User("acc_charlie", "charlie", "Charlie", "hash3");
+
         var group = new Conversation(ConversationType.Group, "Dev Group");
-        db.Users.AddRange(alice, bob);
+
+        db.Users.AddRange(alice, bob, charlie);
         db.Conversations.Add(group);
+
         db.Members.AddRange(
-            new ConversationMember(group.ConversationId, alice.AccountId, MemberRole.Owner),
-            new ConversationMember(group.ConversationId, bob.AccountId, MemberRole.Member));
+            new ConversationMember(
+                group.ConversationId, alice.AccountId, MemberRole.Owner),
+            new ConversationMember(
+                group.ConversationId, bob.AccountId, MemberRole.Member));
+
         await db.SaveChangesAsync(ct);
 
         var clients = new FakeHubClients();
-        using var hub = CreateHub(db, clients: clients, callerContext: new FakeHubCallerContext("conn-alice", "acc_alice"));
 
-        await hub.SendMessage(group.ConversationId, "Hello group!", clientMessageId: "hub-msg-1");
+        using var hub = CreateHub(
+            db,
+            clients: clients,
+            callerContext: new FakeHubCallerContext(
+                "conn-alice", "acc_alice"));
+
+        await hub.SendMessage(
+            group.ConversationId,
+            "Hello group!",
+            clientMessageId: "hub-msg-1");
 
         var saved = await db.Messages.SingleAsync(ct);
+
         Assert.Equal("Hello group!", saved.Content);
         Assert.Equal("acc_alice", saved.SenderAccountId);
 
-        // The event is delivered both to the conversation group and to the participants' personal groups.
-        Assert.Contains(clients.SentMessages, m => m.Target == $"Group:conversation:{group.ConversationId:D}");
-        Assert.Contains(clients.SentMessages, m => m.Target.Contains("acc_bob"));
+        var evt = Assert.Single(clients.SentMessages);
+
+        Assert.Equal("MessageCreated", evt.Method);
+        Assert.StartsWith("Users:", evt.Target);
+
+        var recipients = evt.Target["Users:".Length..]
+            .Split(',')
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            new[] { "acc_alice", "acc_bob" },
+            recipients);
+
+        Assert.DoesNotContain("acc_charlie", recipients);
     }
 
     [Fact]
@@ -292,24 +321,85 @@ public class ChatHubTests
     #endregion
 
     private static ChatHub CreateHub(
-        AppDbContext db,
-        FakeHubClients? clients = null,
-        FakeGroupManager? groups = null,
-        HubCallerContext? callerContext = null)
+    AppDbContext db,
+    FakeHubClients? clients = null,
+    FakeGroupManager? groups = null,
+    HubCallerContext? callerContext = null)
     {
         var fakeClients = clients ?? new FakeHubClients();
         var fakeGroups = groups ?? new FakeGroupManager();
-        var hubContext = new FakeHubContext(fakeClients, fakeGroups);
 
-        var messageService = new MessageService(new EfMessageRepository(db));
+        var hubContext = new FakeHubContext(
+            fakeClients,
+            fakeGroups);
+
+        var messageService =
+            new MessageService(new EfMessageRepository(db));
+
         var publisher = new ChatEventPublisher(hubContext);
+        var presenceTracker = new UserPresenceTracker();
 
-        return new ChatHub(db, messageService, publisher, NullLogger<ChatHub>.Instance)
+        return new ChatHub(
+            db,
+            messageService,
+            publisher,
+            presenceTracker,
+            NullLogger<ChatHub>.Instance)
         {
             Clients = fakeClients,
             Groups = fakeGroups,
-            Context = callerContext ?? new FakeHubCallerContext("conn-default", "acc_alice")
+            Context = callerContext ??
+                new FakeHubCallerContext(
+                    "conn-default",
+                    "acc_alice")
         };
+    }
+
+    [Fact]
+    public async Task OnConnectedAsync_ExpiredToken_AbortsConnection()
+    {
+        var (db, connection) =
+            TestDbContextFactory.CreateInMemoryDbContext();
+
+        await using var _ = connection;
+        await using var __ = db;
+
+        var groups = new FakeGroupManager();
+        var context = new FakeHubCallerContext(
+            "conn-expired",
+            "acc_alice");
+
+        var identity = Assert.IsType<ClaimsIdentity>(
+            context.User!.Identity);
+
+        var expiration = identity.FindFirst(
+            JwtRegisteredClaimNames.Exp);
+
+        Assert.NotNull(expiration);
+        identity.RemoveClaim(expiration);
+
+        identity.AddClaim(new Claim(
+            JwtRegisteredClaimNames.Exp,
+            DateTimeOffset.UtcNow
+                .AddMinutes(-5)
+                .ToUnixTimeSeconds()
+                .ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)));
+
+        using var hub = CreateHub(
+            db,
+            groups: groups,
+            callerContext: context);
+
+        var exception = await Assert.ThrowsAsync<HubException>(
+            () => hub.OnConnectedAsync());
+
+        Assert.Equal(
+            "Authentication token has expired or is invalid.",
+            exception.Message);
+
+        Assert.True(context.WasAborted);
+        Assert.Empty(groups.AddedGroups);
     }
 
     #region Test Doubles
@@ -367,20 +457,56 @@ public class ChatHubTests
     }
 
     private sealed class FakeHubCallerContext(
-        string connectionId,
-        string? accountId,
-        string claimType = JwtRegisteredClaimNames.Sub) : HubCallerContext
+    string connectionId,
+    string? accountId,
+    string claimType = JwtRegisteredClaimNames.Sub)
+    : HubCallerContext
     {
         public bool WasAborted { get; private set; }
-        public override string ConnectionId { get; } = connectionId;
-        public override string? UserIdentifier { get; } = accountId;
-        public override ClaimsPrincipal? User { get; } = accountId is null
-            ? new ClaimsPrincipal(new ClaimsIdentity())
-            : new ClaimsPrincipal(new ClaimsIdentity([new Claim(claimType, accountId)], "Bearer"));
-        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
-        public override IFeatureCollection Features { get; } = new FeatureCollection();
-        public override CancellationToken ConnectionAborted => CancellationToken.None;
+
+        public override string ConnectionId { get; } =
+            connectionId;
+
+        public override string? UserIdentifier { get; } =
+            accountId;
+
+        public override ClaimsPrincipal? User { get; } =
+            CreatePrincipal(accountId, claimType);
+
+        public override IDictionary<object, object?> Items { get; } =
+            new Dictionary<object, object?>();
+
+        public override IFeatureCollection Features { get; } =
+            new FeatureCollection();
+
+        public override CancellationToken ConnectionAborted =>
+            CancellationToken.None;
+
         public override void Abort() => WasAborted = true;
+
+        private static ClaimsPrincipal CreatePrincipal(
+            string? accountId,
+            string claimType)
+        {
+            var claims = new List<Claim>
+        {
+            new Claim(
+                JwtRegisteredClaimNames.Exp,
+                DateTimeOffset.UtcNow
+                    .AddHours(1)
+                    .ToUnixTimeSeconds()
+                    .ToString(
+                        System.Globalization.CultureInfo.InvariantCulture))
+        };
+
+            if (accountId is not null)
+            {
+                claims.Add(new Claim(claimType, accountId));
+            }
+
+            return new ClaimsPrincipal(
+                new ClaimsIdentity(claims, "Bearer"));
+        }
     }
 
     #endregion

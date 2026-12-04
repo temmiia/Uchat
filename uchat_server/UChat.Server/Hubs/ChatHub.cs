@@ -15,24 +15,24 @@ namespace UChat.Server.Hubs;
 public sealed class ChatHub : Hub
 {
     private readonly AppDbContext _dbContext;
-private readonly MessageService _messageService;
-private readonly ChatEventPublisher _eventPublisher;
-private readonly UserPresenceTracker _presenceTracker;
-private readonly ILogger<ChatHub> _logger;
+    private readonly MessageService _messageService;
+    private readonly ChatEventPublisher _eventPublisher;
+    private readonly UserPresenceTracker _presenceTracker;
+    private readonly ILogger<ChatHub> _logger;
 
-public ChatHub(
-    AppDbContext dbContext,
-    MessageService messageService,
-    ChatEventPublisher eventPublisher,
-    UserPresenceTracker presenceTracker,
-    ILogger<ChatHub> logger)
-{
-    _dbContext = dbContext;
-    _messageService = messageService;
-    _eventPublisher = eventPublisher;
-    _presenceTracker = presenceTracker;
-    _logger = logger;
-}
+    public ChatHub(
+        AppDbContext dbContext,
+        MessageService messageService,
+        ChatEventPublisher eventPublisher,
+        UserPresenceTracker presenceTracker,
+        ILogger<ChatHub> logger)
+    {
+        _dbContext = dbContext;
+        _messageService = messageService;
+        _eventPublisher = eventPublisher;
+        _presenceTracker = presenceTracker;
+        _logger = logger;
+    }
 
     private string? AccountId =>
         Context.User?.FindFirstValue(
@@ -50,27 +50,27 @@ public ChatHub(
         ?? Context.User?.Identity?.Name;
 
     private void EnsureNotExpired()
-{
-    var expiration = Context.User?.FindFirstValue(
-        JwtRegisteredClaimNames.Exp);
-
-    if (!long.TryParse(
-            expiration,
-            NumberStyles.Integer,
-            CultureInfo.InvariantCulture,
-            out var expiresAt) ||
-        expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
     {
-        _logger.LogWarning(
-            "Security event: expired or invalid JWT for connection {ConnectionId}",
-            Context.ConnectionId);
+        var expiration = Context.User?.FindFirstValue(
+            JwtRegisteredClaimNames.Exp);
 
-        Context.Abort();
+        if (!long.TryParse(
+                expiration,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var expiresAt) ||
+            expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        {
+            _logger.LogWarning(
+                "Security event: expired or invalid JWT for connection {ConnectionId}",
+                Context.ConnectionId);
 
-        throw new HubException(
-            "Authentication token has expired or is invalid.");
+            Context.Abort();
+
+            throw new HubException(
+                "Authentication token has expired or is invalid.");
+        }
     }
-}
 
     public override async Task OnConnectedAsync()
     {
@@ -125,6 +125,7 @@ public ChatHub(
 
     public Task<IReadOnlyList<string>> GetOnlineUsers()
     {
+        EnsureNotExpired();
         return _presenceTracker.GetOnlineUsersAsync();
     }
 
@@ -176,6 +177,7 @@ public ChatHub(
     public async Task LeaveConversation(
         Guid conversationId)
     {
+        EnsureNotExpired();
         await Groups.RemoveFromGroupAsync(
             Context.ConnectionId,
             GetConversationGroup(conversationId));
@@ -428,46 +430,47 @@ public ChatHub(
         int limit = 50,
         DateTime? beforeUtc = null,
         DateTime? afterUtc = null)
-{
-    var accountId = AccountId;
-
-    if (string.IsNullOrWhiteSpace(accountId))
     {
-        throw new HubException("Unauthorized.");
-    }
+        EnsureNotExpired();
+        var accountId = AccountId;
 
-    if (conversationId == Guid.Empty)
-    {
-        throw new HubException("Invalid conversation ID.");
-    }
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            throw new HubException("Unauthorized.");
+        }
 
-    var isMember = await _dbContext.Members
-        .AsNoTracking()
-        .AnyAsync(
-            member =>
-                member.ConversationId == conversationId &&
-                member.AccountId == accountId,
-            Context.ConnectionAborted);
+        if (conversationId == Guid.Empty)
+        {
+            throw new HubException("Invalid conversation ID.");
+        }
 
-    if (!isMember)
-    {
-        throw new HubException(
-            "Access denied to this conversation.");
-    }
+        var isMember = await _dbContext.Members
+            .AsNoTracking()
+            .AnyAsync(
+                member =>
+                    member.ConversationId == conversationId &&
+                    member.AccountId == accountId,
+                Context.ConnectionAborted);
 
-    try
-    {
-        return await _messageService.GetGroupedMessagesAsync(
-            conversationId,
-            timeZoneId,
-            limit,
-            beforeUtc,
-            afterUtc,
-            Context.ConnectionAborted);
+        if (!isMember)
+        {
+            throw new HubException(
+                "Access denied to this conversation.");
+        }
+
+        try
+        {
+            return await _messageService.GetGroupedMessagesAsync(
+                conversationId,
+                timeZoneId,
+                limit,
+                beforeUtc,
+                afterUtc,
+                Context.ConnectionAborted);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new HubException(ex.Message);
+        }
     }
-    catch (ArgumentException ex)
-    {
-        throw new HubException(ex.Message);
-    }
-}
 }

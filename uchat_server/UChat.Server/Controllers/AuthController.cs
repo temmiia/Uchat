@@ -12,24 +12,24 @@ namespace UChat.Server.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly RegisterUserService _registerService;
-private readonly LoginUserService _loginService;
-private readonly JwtTokenService _jwtTokenService;
-private readonly UserProfileService _userProfileService;
-private readonly ILogger<AuthController> _logger;
+    private readonly LoginUserService _loginService;
+    private readonly JwtTokenService _jwtTokenService;
+    private readonly UserProfileService _userProfileService;
+    private readonly ILogger<AuthController> _logger;
 
-public AuthController(
-    RegisterUserService registerService,
-    LoginUserService loginService,
-    JwtTokenService jwtTokenService,
-    UserProfileService userProfileService,
-    ILogger<AuthController> logger)
-{
-    _registerService = registerService;
-    _loginService = loginService;
-    _jwtTokenService = jwtTokenService;
-    _userProfileService = userProfileService;
-    _logger = logger;
-}
+    public AuthController(
+        RegisterUserService registerService,
+        LoginUserService loginService,
+        JwtTokenService jwtTokenService,
+        UserProfileService userProfileService,
+        ILogger<AuthController> logger)
+    {
+        _registerService = registerService;
+        _loginService = loginService;
+        _jwtTokenService = jwtTokenService;
+        _userProfileService = userProfileService;
+        _logger = logger;
+    }
 
     [AllowAnonymous]
     [HttpPost("register")]

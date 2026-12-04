@@ -291,36 +291,70 @@ public class SignalRIntegrationTests
     }
 
     [Fact]
-    public async Task SignalR_LeaveConversation_StopsReceivingConversationEvents()
+    public async Task SignalR_LeaveConversation_MemberStillReceivesMessageCreated()
     {
         var ct = TestContext.Current.CancellationToken;
+
         await using var factory = new UChatWebApplicationFactory();
         using var client = factory.CreateClient();
 
-        var (_, tokenA) = await client.RegisterAndLoginAsync("leave_rt_a", "Alice", "Password123!", ct);
-        var (_, tokenB) = await client.RegisterAndLoginAsync("leave_rt_b", "Bob", "Password123!", ct);
+        var (_, tokenA) = await client.RegisterAndLoginAsync(
+            "leave_rt_a", "Alice", "Password123!", ct);
+
+        var (_, tokenB) = await client.RegisterAndLoginAsync(
+            "leave_rt_b", "Bob", "Password123!", ct);
 
         using var clientA = factory.CreateAuthorizedClient(tokenA);
-        var convResp = await clientA.PostAsJsonAsync("/api/conversations/direct", new CreateDirectRequest("leave_rt_b"), ct);
-        var conv = await convResp.Content.ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
 
-        await using var hubA = await factory.CreateHubConnectionAsync(tokenA);
-        await using var hubB = await factory.CreateHubConnectionAsync(tokenB);
+        var convResp = await clientA.PostAsJsonAsync(
+            "/api/conversations/direct",
+            new CreateDirectRequest("leave_rt_b"),
+            ct);
 
-        await hubB.InvokeAsync("JoinConversation", conv!.ConversationId, ct);
-        await hubB.InvokeAsync("LeaveConversation", conv.ConversationId, ct);
+        convResp.EnsureSuccessStatusCode();
 
-        var receivedAfterLeave = new TaskCompletionSource<MessageResponse>();
-        hubB.On<MessageResponse>("MessageCreated", msg =>
-        {
-            if (msg.ConversationId == conv.ConversationId)
-                receivedAfterLeave.TrySetResult(msg);
-        });
+        var conv = await convResp.Content
+            .ReadFromJsonAsync<ConversationResponse>(JsonOptions, ct);
 
-        await hubA.InvokeAsync("SendMessage", conv.ConversationId, "After Bob left", "leave_msg_1", null, ct);
+        Assert.NotNull(conv);
 
-        var completed = await Task.WhenAny(receivedAfterLeave.Task, Task.Delay(TimeSpan.FromSeconds(1), ct));
-        Assert.NotSame(receivedAfterLeave.Task, completed);
+        await using var hubA =
+            await factory.CreateHubConnectionAsync(tokenA);
+
+        await using var hubB =
+            await factory.CreateHubConnectionAsync(tokenB);
+
+        await hubB.InvokeAsync(
+            "JoinConversation", conv.ConversationId, ct);
+
+        await hubB.InvokeAsync(
+            "LeaveConversation", conv.ConversationId, ct);
+
+        var receivedAfterLeave =
+            new TaskCompletionSource<MessageResponse>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var subscription = hubB.On<MessageResponse>(
+            "MessageCreated", msg =>
+            {
+                if (msg.ConversationId == conv.ConversationId)
+                    receivedAfterLeave.TrySetResult(msg);
+            });
+
+        await hubA.InvokeAsync(
+            "SendMessage",
+            conv.ConversationId,
+            "After Bob left",
+            "leave_msg_1",
+            null,
+            ct);
+
+        var received = await receivedAfterLeave.Task.WaitAsync(
+            TimeSpan.FromSeconds(10), ct);
+
+        Assert.Equal(conv.ConversationId, received.ConversationId);
+        Assert.Equal("After Bob left", received.Content);
+        Assert.Equal("leave_msg_1", received.ClientMessageId);
     }
 
     [Fact]

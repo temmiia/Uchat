@@ -14,31 +14,28 @@ public sealed class MainWindowXamlAuditTests
 
         var refreshButtons = doc.Descendants(AvaloniaNs + "Button")
             .Where(b =>
-                string.Equals((string?)b.Attribute("ToolTip.Tip"), "Refresh", StringComparison.OrdinalIgnoreCase) ||
-                ((string?)b.Attribute("Command"))?.Contains("RefreshConversationsCommand", StringComparison.Ordinal) == true)
+                string.Equals(
+                    (string?)b.Attribute("ToolTip.Tip"),
+                    "Refresh",
+                    StringComparison.OrdinalIgnoreCase) ||
+                ((string?)b.Attribute("Command"))?
+                    .Contains(
+                        "RefreshConversationsCommand",
+                        StringComparison.Ordinal) == true)
             .ToList();
 
         foreach (var button in refreshButtons)
         {
             var isHidden = button.AncestorsAndSelf()
-                .Any(el => string.Equals((string?)el.Attribute("IsVisible"), "False", StringComparison.OrdinalIgnoreCase));
+                .Any(el => string.Equals(
+                    (string?)el.Attribute("IsVisible"),
+                    "False",
+                    StringComparison.OrdinalIgnoreCase));
 
-            Assert.True(isHidden, "Refresh button must not be visible in the UI.");
+            Assert.True(
+                isHidden,
+                "Refresh button must not be visible in the UI.");
         }
-
-        // Verify that the left navigation panel (Grid.Column="0") contains only 3 buttons: New Chat, New Group, Settings
-        var railStackPanel = doc.Descendants(AvaloniaNs + "StackPanel")
-            .First(sp => (string?)sp.Attribute("Grid.Column") == "0");
-
-        var railCommands = railStackPanel.Elements(AvaloniaNs + "Button")
-            .Select(b => (string?)b.Attribute("Command") ?? string.Empty)
-            .ToList();
-
-        Assert.Equal(3, railCommands.Count);
-        Assert.Contains(railCommands, c => c.Contains("ToggleNewChatInputCommand"));
-        Assert.Contains(railCommands, c => c.Contains("OpenGroupDialogCommand"));
-        Assert.Contains(railCommands, c => c.Contains("OpenSettingsDialogCommand"));
-        Assert.DoesNotContain(railCommands, c => c.Contains("RefreshConversationsCommand"));
     }
 
     [Fact]

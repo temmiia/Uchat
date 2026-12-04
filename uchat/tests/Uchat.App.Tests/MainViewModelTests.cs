@@ -1,3 +1,4 @@
+
 using Avalonia.Controls;
 using UChat.App.ViewModels;
 
@@ -27,9 +28,17 @@ public sealed class MainViewModelTests
         Assert.False(vm.IsSettingsDialogOpen);
 
         Assert.Equal("Blue", vm.SelectedMascotColor);
-        Assert.Equal(3, vm.SelectedMascotColorIndex);
+        Assert.True(vm.IsMascotBlue);
+        Assert.False(vm.IsMascotPink);
+        Assert.False(vm.IsMascotPurple);
+        Assert.False(vm.IsMascotGreen);
+
         Assert.Equal("None", vm.SelectedMascotHat);
-        Assert.Equal(2, vm.SelectedMascotHatIndex);
+        Assert.True(vm.IsHatNone);
+        Assert.False(vm.IsHatWitch);
+        Assert.False(vm.IsHatLuffy);
+        Assert.False(vm.IsHatChristmas);
+
         Assert.Equal(0, vm.SelectedThemeIndex);
 
         Assert.Equal(string.Empty, vm.GroupTitle);
@@ -189,7 +198,7 @@ public sealed class MainViewModelTests
         Assert.Equal(string.Empty, vm.GroupMemberUsername);
         Assert.Equal("Alice_Dev", Assert.Single(vm.GroupMembers));
 
-        // Спроба додати того самого користувача в іншому регістрі та з '@'
+        // Ð¡Ð¿Ñ€Ð¾Ð±Ð° Ð´Ð¾Ð´Ð°Ñ‚Ð¸ Ñ‚Ð¾Ð³Ð¾ ÑÐ°Ð¼Ð¾Ð³Ð¾ ÐºÐ¾Ñ€Ð¸ÑÑ‚ÑƒÐ²Ð°Ñ‡Ð° Ð² Ñ–Ð½ÑˆÐ¾Ð¼Ñƒ Ñ€ÐµÐ³Ñ–ÑÑ‚Ñ€Ñ– Ñ‚Ð° Ð· '@'
         vm.GroupMemberUsername = "@alice_dev";
         vm.AddGroupMemberCommand.Execute(null);
 
@@ -295,71 +304,143 @@ public sealed class MainViewModelTests
     }
 
     [Theory]
-    [InlineData(0, "Pink")]
-    [InlineData(1, "Purple")]
-    [InlineData(2, "Green")]
-    [InlineData(3, "Blue")]
-    [InlineData(-1, "Pink")]
-    [InlineData(99, "Pink")]
-    public async Task SelectedMascotColorIndex_MapsToExpectedColorName(int index, string expectedColor)
+    [InlineData("Pink")]
+    [InlineData("Purple")]
+    [InlineData("Green")]
+    [InlineData("Blue")]
+    [InlineData("UnknownColor")]
+    public async Task SelectedMascotColor_UpdatesSelectionFlags(
+        string color)
     {
         await using var vm = new MainViewModel();
 
-        vm.SelectedMascotColorIndex = index;
+        vm.SelectedMascotColor = color;
 
-        Assert.Equal(expectedColor, vm.SelectedMascotColor);
+        Assert.Equal(color, vm.SelectedMascotColor);
+
+        Assert.Equal(color == "Pink", vm.IsMascotPink);
+        Assert.Equal(color == "Purple", vm.IsMascotPurple);
+        Assert.Equal(color == "Green", vm.IsMascotGreen);
+        Assert.Equal(color == "Blue", vm.IsMascotBlue);
     }
 
     [Theory]
-    [InlineData("Pink", "Pink", 0)]
-    [InlineData("Purple", "Purple", 1)]
-    [InlineData("Green", "Green", 2)]
-    [InlineData("Blue", "Blue", 3)]
-    [InlineData("UnknownColor", "Pink", 0)]
-    public async Task SelectMascotColorCommand_SynchronizesColorAndIndex(
-        string inputColor,
-        string expectedColor,
-        int expectedIndex)
+    [InlineData("Pink")]
+    [InlineData("Purple")]
+    [InlineData("Green")]
+    [InlineData("Blue")]
+    [InlineData("UnknownColor")]
+    public async Task SelectMascotColorCommand_UpdatesColorAndFlags(
+        string color)
     {
         await using var vm = new MainViewModel();
 
-        vm.SelectMascotColorCommand.Execute(inputColor);
+        vm.SelectMascotColorCommand.Execute(color);
 
-        Assert.Equal(expectedColor, vm.SelectedMascotColor);
-        Assert.Equal(expectedIndex, vm.SelectedMascotColorIndex);
+        Assert.Equal(color, vm.SelectedMascotColor);
+
+        Assert.Equal(color == "Pink", vm.IsMascotPink);
+        Assert.Equal(color == "Purple", vm.IsMascotPurple);
+        Assert.Equal(color == "Green", vm.IsMascotGreen);
+        Assert.Equal(color == "Blue", vm.IsMascotBlue);
     }
 
     [Theory]
-    [InlineData(0, "Witch")]
-    [InlineData(1, "Luffy")]
-    [InlineData(2, "None")]
-    [InlineData(-1, "Witch")]
-    [InlineData(42, "Witch")]
-    public async Task SelectedMascotHatIndex_MapsToExpectedHatName(int index, string expectedHat)
+    [InlineData("Witch")]
+    [InlineData("Luffy")]
+    [InlineData("Christmas")]
+    [InlineData("None")]
+    [InlineData("UnknownHat")]
+    public async Task SelectedMascotHat_UpdatesSelectionFlags(
+        string hat)
     {
         await using var vm = new MainViewModel();
 
-        vm.SelectedMascotHatIndex = index;
+        vm.SelectedMascotHat = hat;
 
-        Assert.Equal(expectedHat, vm.SelectedMascotHat);
+        Assert.Equal(hat, vm.SelectedMascotHat);
+
+        Assert.Equal(hat == "Witch", vm.IsHatWitch);
+        Assert.Equal(hat == "Luffy", vm.IsHatLuffy);
+        Assert.Equal(hat == "Christmas", vm.IsHatChristmas);
+        Assert.Equal(hat == "None", vm.IsHatNone);
+    }
+
+    public MainViewModelTests()
+    {
+        AvaloniaTestApp.Initialize();
     }
 
     [Theory]
-    [InlineData("Witch", "Witch", 0)]
-    [InlineData("Luffy", "Luffy", 1)]
-    [InlineData("None", "None", 2)]
-    [InlineData("UnknownHat", "Witch", 0)]
-    public async Task SelectMascotHatCommand_SynchronizesHatAndIndex(
+    [InlineData("Witch", "Witch")]
+    [InlineData("Luffy", "Luffy")]
+    [InlineData("None", "None")]
+    [InlineData("Christmas", "Christmas")]
+    [InlineData("Santa", "Christmas")]
+    [InlineData("santa", "Christmas")]
+    [InlineData("SANTA", "Christmas")]
+    [InlineData("UnknownHat", "UnknownHat")]
+    public async Task SelectMascotHatCommand_UpdatesHatAndFlags(
         string inputHat,
-        string expectedHat,
-        int expectedIndex)
+        string expectedHat)
     {
         await using var vm = new MainViewModel();
 
         vm.SelectMascotHatCommand.Execute(inputHat);
 
         Assert.Equal(expectedHat, vm.SelectedMascotHat);
-        Assert.Equal(expectedIndex, vm.SelectedMascotHatIndex);
+
+        Assert.Equal(
+            expectedHat == "Witch",
+            vm.IsHatWitch);
+
+        Assert.Equal(
+            expectedHat == "Luffy",
+            vm.IsHatLuffy);
+
+        Assert.Equal(
+            expectedHat == "Christmas",
+            vm.IsHatChristmas);
+
+        Assert.Equal(
+            expectedHat == "None",
+            vm.IsHatNone);
+    }
+
+    [Fact]
+    public async Task ChangingMascotColor_ResetsPreviousSelection()
+    {
+        await using var vm = new MainViewModel();
+
+        vm.SelectMascotColorCommand.Execute("Pink");
+
+        Assert.True(vm.IsMascotPink);
+        Assert.False(vm.IsMascotBlue);
+
+        vm.SelectMascotColorCommand.Execute("Green");
+
+        Assert.False(vm.IsMascotPink);
+        Assert.False(vm.IsMascotPurple);
+        Assert.False(vm.IsMascotBlue);
+        Assert.True(vm.IsMascotGreen);
+    }
+
+    [Fact]
+    public async Task ChangingMascotHat_ResetsPreviousSelection()
+    {
+        await using var vm = new MainViewModel();
+
+        vm.SelectMascotHatCommand.Execute("Witch");
+
+        Assert.True(vm.IsHatWitch);
+        Assert.False(vm.IsHatNone);
+
+        vm.SelectMascotHatCommand.Execute("Christmas");
+
+        Assert.False(vm.IsHatWitch);
+        Assert.False(vm.IsHatLuffy);
+        Assert.False(vm.IsHatNone);
+        Assert.True(vm.IsHatChristmas);
     }
 
     #endregion

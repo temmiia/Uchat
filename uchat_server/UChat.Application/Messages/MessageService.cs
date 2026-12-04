@@ -135,21 +135,21 @@ public sealed class MessageService
         DateTime? beforeUtc = null,
         DateTime? afterUtc = null,
         CancellationToken cancellationToken = default)
-{
-    var timeZone = MessageDateGrouper.ResolveTimeZone(
-        timeZoneId);
+    {
+        var timeZone = MessageDateGrouper.ResolveTimeZone(
+            timeZoneId);
 
-    var messages = await GetMessagesAsync(
-        conversationId,
-        limit,
-        beforeUtc,
-        afterUtc,
-        cancellationToken);
+        var messages = await GetMessagesAsync(
+            conversationId,
+            limit,
+            beforeUtc,
+            afterUtc,
+            cancellationToken);
 
-    return MessageDateGrouper.Group(
-        messages,
-        timeZone);
-}
+        return MessageDateGrouper.Group(
+            messages,
+            timeZone);
+    }
 
     public async Task<MessageResponse?> GetByIdAsync(
         Guid messageId,

@@ -66,7 +66,7 @@ public sealed class MessagesController : ControllerBase
     }
 
     [HttpGet("grouped")]
-public async Task<ActionResult<
+    public async Task<ActionResult<
     IReadOnlyList<MessageDateGroupResponse>>> GetGroupedMessages(
         [FromRoute] Guid conversationId,
         [FromQuery] string? timeZoneId = null,
@@ -74,44 +74,44 @@ public async Task<ActionResult<
         [FromQuery] DateTime? before = null,
         [FromQuery] DateTime? after = null,
         CancellationToken cancellationToken = default)
-{
-    var accountId = GetCurrentAccountId();
-
-    if (string.IsNullOrWhiteSpace(accountId))
     {
-        return Unauthorized();
-    }
+        var accountId = GetCurrentAccountId();
 
-    var isMember = await CheckMembershipAsync(
-        conversationId,
-        accountId,
-        cancellationToken);
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return Unauthorized();
+        }
 
-    if (!isMember)
-    {
-        return Forbid();
-    }
-
-    try
-    {
-        var groups = await _messageService.GetGroupedMessagesAsync(
+        var isMember = await CheckMembershipAsync(
             conversationId,
-            timeZoneId,
-            limit,
-            before,
-            after,
+            accountId,
             cancellationToken);
 
-        return Ok(groups);
-    }
-    catch (ArgumentException ex)
-    {
-        return BadRequest(new
+        if (!isMember)
         {
-            error = ex.Message
-        });
+            return Forbid();
+        }
+
+        try
+        {
+            var groups = await _messageService.GetGroupedMessagesAsync(
+                conversationId,
+                timeZoneId,
+                limit,
+                before,
+                after,
+                cancellationToken);
+
+            return Ok(groups);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                error = ex.Message
+            });
+        }
     }
-}
 
     [HttpPost]
     public async Task<ActionResult<MessageResponse>> SendMessage(

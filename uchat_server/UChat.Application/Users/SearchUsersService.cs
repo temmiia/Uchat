@@ -20,7 +20,7 @@ public sealed class SearchUsersService
         {
             return Array.Empty<UserSearchResult>();
         }
-        
+
         if (string.IsNullOrWhiteSpace(query))
         {
             return Array.Empty<UserSearchResult>();

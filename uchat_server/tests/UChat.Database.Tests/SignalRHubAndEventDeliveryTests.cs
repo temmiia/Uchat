@@ -137,23 +137,37 @@ public class SignalRHubAndEventDeliveryTests
     }
 
     private static ChatHub CreateHub(
-        AppDbContext db,
-        FakeHubClients? clients = null,
-        FakeGroupManager? groups = null,
-        HubCallerContext? callerContext = null)
+    AppDbContext db,
+    FakeHubClients? clients = null,
+    FakeGroupManager? groups = null,
+    HubCallerContext? callerContext = null)
     {
         var fakeClients = clients ?? new FakeHubClients();
         var fakeGroups = groups ?? new FakeGroupManager();
-        var fakeHubContext = new FakeHubContext(fakeClients, fakeGroups);
 
-        var messageService = new MessageService(new EfMessageRepository(db));
+        var fakeHubContext = new FakeHubContext(
+            fakeClients,
+            fakeGroups);
+
+        var messageService =
+            new MessageService(new EfMessageRepository(db));
+
         var publisher = new ChatEventPublisher(fakeHubContext);
+        var presenceTracker = new UserPresenceTracker();
 
-        return new ChatHub(db, messageService, publisher, NullLogger<ChatHub>.Instance)
+        return new ChatHub(
+            db,
+            messageService,
+            publisher,
+            presenceTracker,
+            NullLogger<ChatHub>.Instance)
         {
             Clients = fakeClients,
             Groups = fakeGroups,
-            Context = callerContext ?? new FakeHubCallerContext("conn-default", "acc_alice")
+            Context = callerContext ??
+                new FakeHubCallerContext(
+                    "conn-default",
+                    "acc_alice")
         };
     }
 
@@ -216,17 +230,56 @@ public class SignalRHubAndEventDeliveryTests
         }
     }
 
-    private sealed class FakeHubCallerContext(string connectionId, string? accountId) : HubCallerContext
+    private sealed class FakeHubCallerContext(
+    string connectionId,
+    string? accountId) : HubCallerContext
     {
-        public override string ConnectionId { get; } = connectionId;
-        public override string? UserIdentifier { get; } = accountId;
-        public override ClaimsPrincipal? User { get; } = accountId is null
-            ? new ClaimsPrincipal(new ClaimsIdentity())
-            : new ClaimsPrincipal(new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Sub, accountId)], "Bearer"));
-        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
-        public override IFeatureCollection Features { get; } = new FeatureCollection();
-        public override CancellationToken ConnectionAborted => CancellationToken.None;
-        public override void Abort() { }
+        public bool WasAborted { get; private set; }
+
+        public override string ConnectionId { get; } =
+            connectionId;
+
+        public override string? UserIdentifier { get; } =
+            accountId;
+
+        public override ClaimsPrincipal? User { get; } =
+            CreatePrincipal(accountId);
+
+        public override IDictionary<object, object?> Items { get; } =
+            new Dictionary<object, object?>();
+
+        public override IFeatureCollection Features { get; } =
+            new FeatureCollection();
+
+        public override CancellationToken ConnectionAborted =>
+            CancellationToken.None;
+
+        public override void Abort() => WasAborted = true;
+
+        private static ClaimsPrincipal CreatePrincipal(
+            string? accountId)
+        {
+            var claims = new List<Claim>
+        {
+            new Claim(
+                JwtRegisteredClaimNames.Exp,
+                DateTimeOffset.UtcNow
+                    .AddHours(1)
+                    .ToUnixTimeSeconds()
+                    .ToString(
+                        System.Globalization.CultureInfo.InvariantCulture))
+        };
+
+            if (accountId is not null)
+            {
+                claims.Add(new Claim(
+                    JwtRegisteredClaimNames.Sub,
+                    accountId));
+            }
+
+            return new ClaimsPrincipal(
+                new ClaimsIdentity(claims, "Bearer"));
+        }
     }
 
     #endregion

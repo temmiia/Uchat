@@ -140,15 +140,15 @@ public sealed class MessageDateIntegrationTests
     CreateService(db),
     publisher,
     NullLogger<MessagesController>.Instance)
-{
-    ControllerContext = new ControllerContext
-    {
-        HttpContext = new DefaultHttpContext
-{
-    User = new ClaimsPrincipal(identity)
-}
-    }
-};
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(identity)
+                }
+            }
+        };
     }
 
     [Fact]

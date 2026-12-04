@@ -23,7 +23,7 @@ public sealed class RegisterUserService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        
+
         if (string.IsNullOrWhiteSpace(request.Username))
             throw new ArgumentException("Username is required.");
 

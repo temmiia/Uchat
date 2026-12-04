@@ -209,11 +209,11 @@ public sealed class MessageDateGrouperTests
                 2026, 12, 2, 10, 0, 0,
                 DateTimeKind.Utc))
             with
-            {
-                EditedAtUtc = new DateTime(
+        {
+            EditedAtUtc = new DateTime(
                     2026, 12, 3, 15, 0, 0,
                     DateTimeKind.Utc)
-            };
+        };
 
         var result = MessageDateGrouper.Group(
             new[] { message },

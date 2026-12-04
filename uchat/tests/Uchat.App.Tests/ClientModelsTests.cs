@@ -101,22 +101,30 @@ public sealed class ClientModelsTests : IDisposable
     [InlineData(2026, 12, 2, 14, 35, DateTimeKind.Utc)]
     [InlineData(2026, 12, 2, 23, 59, DateTimeKind.Unspecified)]
     public void ChatMessage_DisplayTime_FormatsUtcTimestampInLocal24HourFormat(
-        int year,
-        int month,
-        int day,
-        int hour,
-        int minute,
-        DateTimeKind kind)
+    int year,
+    int month,
+    int day,
+    int hour,
+    int minute,
+    DateTimeKind kind)
     {
-        var rawTimestamp = new DateTime(year, month, day, hour, minute, 0, kind);
+        var rawTimestamp = new DateTime(
+            year, month, day, hour, minute, 0, kind);
+
         var expected = DateTime.SpecifyKind(rawTimestamp, DateTimeKind.Utc)
             .ToLocalTime()
-            .ToString("HH:mm");
+            .ToString("dd.MM HH:mm");
 
-        var msg = new ChatMessage { CreatedAtUtc = rawTimestamp };
+        var msg = new ChatMessage
+        {
+            CreatedAtUtc = rawTimestamp
+        };
 
         Assert.Equal(expected, msg.DisplayTime);
-        Assert.Matches(@"^\d{2}:\d{2}$", msg.DisplayTime);
+
+        Assert.Matches(
+            @"^\d{2}\.\d{2} \d{2}:\d{2}$",
+            msg.DisplayTime);
     }
 
     [Fact]

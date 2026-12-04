@@ -1,6 +1,12 @@
 using UChat.Application.Users;
 using UChat.Domain.Entities;
 using UChat.Infrastructure.Repositories;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using UChat.Server.Controllers;
+using UChat.Server.Hubs;
+using UChat.Server.Services;
 
 namespace UChat.Database.Tests;
 
@@ -184,25 +190,60 @@ public class UserSearchTests
     [InlineData(0)]
     [InlineData(-5)]
     [InlineData(101)]
-    public async Task UsersController_Search_OutOfRangeLimit_DefaultsTo20(int outOfRangeLimit)
+    public async Task UsersController_Search_OutOfRangeLimit_DefaultsTo20(
+    int outOfRangeLimit)
     {
         var ct = TestContext.Current.CancellationToken;
-        var (context, connection) = TestDbContextFactory.CreateInMemoryDbContext();
+        var (context, connection) =
+            TestDbContextFactory.CreateInMemoryDbContext();
+
         await using var _ = connection;
         await using var __ = context;
 
         for (int i = 1; i <= 25; i++)
         {
-            context.Users.Add(new User($"acc_{i:D2}", $"dev_user_{i:D2}", $"Dev {i}", "hash"));
+            context.Users.Add(new User(
+                $"acc_{i:D2}",
+                $"dev_user_{i:D2}",
+                $"Dev {i}",
+                "hash"));
         }
+
         await context.SaveChangesAsync(ct);
 
-        var searchService = new SearchUsersService(new EfUserRepository(context));
-        var controller = new UChat.Server.Controllers.UsersController(searchService);
+        var repository = new EfUserRepository(context);
+        var searchService = new SearchUsersService(repository);
+        var profileService = new UserProfileService(repository);
 
-        var actionResult = await controller.Search("dev_user", limit: outOfRangeLimit, ct);
-        var okResult = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(actionResult.Result);
-        var users = Assert.IsAssignableFrom<IReadOnlyList<UserSearchResult>>(okResult.Value);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSignalR();
+
+        await using var provider = services.BuildServiceProvider();
+
+        var hubContext =
+            provider.GetRequiredService<IHubContext<ChatHub>>();
+
+        var publisher = new ChatEventPublisher(hubContext);
+
+        var controller = new UsersController(
+            searchService,
+            profileService,
+            publisher,
+            NullLogger<UsersController>.Instance);
+
+        var actionResult = await controller.Search(
+            "dev_user",
+            limit: outOfRangeLimit,
+            ct);
+
+        var okResult =
+            Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(
+                actionResult.Result);
+
+        var users =
+            Assert.IsAssignableFrom<IReadOnlyList<UserSearchResult>>(
+                okResult.Value);
 
         Assert.Equal(20, users.Count);
     }
