@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -118,6 +119,36 @@ public sealed class MessagesApiClient
         using var response = await NetworkConfig.Http.SendAsync(request);
 
         response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>
+    /// Delivery/read statuses for messages of a conversation
+    /// (used to restore the Sent/Delivered/Read ticks after a restart).
+    /// </summary>
+    public async Task<List<MessageStatusSummary>> GetStatusesAsync(
+        Guid conversationId,
+        IEnumerable<Guid>? messageIds = null)
+    {
+        var url = $"api/conversations/{conversationId:D}/messages/statuses";
+
+        var ids = messageIds?.Distinct().Take(100).ToList();
+        if (ids is { Count: > 0 })
+        {
+            url += "?" + string.Join("&", ids.Select(id => $"messageIds={id:D}"));
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, NetworkConfig.GetApiUri(url));
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue(
+                "Bearer", AuthSession.AccessToken);
+
+        using var response = await NetworkConfig.Http.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content
+            .ReadFromJsonAsync<List<MessageStatusSummary>>() ?? new();
     }
 
     public async Task DeleteMessageAsync(

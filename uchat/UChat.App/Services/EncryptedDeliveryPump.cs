@@ -98,7 +98,8 @@ public sealed class EncryptedDeliveryPump
                             delivery.MessageId,
                             delivery.ConversationId,
                             delivery.RecipientDeviceId,
-                            delivery.Payload),
+                            delivery.Payload,
+                            delivery.ClientMessageId),
                         ct);
 
                     EnsureSession();

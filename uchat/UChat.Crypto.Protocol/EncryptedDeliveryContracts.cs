@@ -4,7 +4,8 @@ public sealed record SendEncryptedDeliveryRequest(
     Guid MessageId,
     Guid ConversationId,
     Guid RecipientDeviceId,
-    string Payload);
+    string Payload,
+    Guid? ClientMessageId = null);
 
 public sealed record EncryptedDeliveryResponse(
     long Id,

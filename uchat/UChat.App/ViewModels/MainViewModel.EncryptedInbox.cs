@@ -163,5 +163,8 @@ public partial class MainViewModel
             if (index >= 0 && index != i)
                 Messages.Move(index, i);
         }
+
+        // New incoming messages are visible now: report them as read
+        RequestMarkRead();
     }
 }

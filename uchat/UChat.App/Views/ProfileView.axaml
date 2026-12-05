@@ -129,7 +129,11 @@
                                         ClipToBounds="True">
                                     <Image Source="{Binding ActiveProfileAvatar}"
                                            Stretch="UniformToFill"
-                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                           RenderOptions.BitmapInterpolationMode="HighQuality">
+                                        <Image.Clip>
+                                            <EllipseGeometry Rect="0,0,84,84" />
+                                        </Image.Clip>
+                                    </Image>
                                 </Border>
                                 <Border Width="18" Height="18"
                                         CornerRadius="9"

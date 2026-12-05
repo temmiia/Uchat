@@ -670,7 +670,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="models:ChatConversation">
                                 <Border Classes="ChatCard" Tapped="OnChatCardTapped" Padding="12" CornerRadius="24">
-                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
                                         <Grid Grid.RowSpan="2" Width="44" Height="44" VerticalAlignment="Center">
                                             <Border Classes="Avatar"
                                                     Width="44" Height="44"
@@ -711,11 +711,27 @@
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Classes="ChatSub"
                                                    Grid.Row="1" Grid.Column="1"
-                                                   Text="{Binding Subtitle}"
+                                                   Text="{Binding ListSubtitle}"
                                                    Margin="0,2,0,0"
                                                    FontSize="12"
                                                    Foreground="{DynamicResource MutedTextBrush}"
                                                    TextTrimming="CharacterEllipsis" />
+                                        <Border Grid.RowSpan="2"
+                                                Grid.Column="2"
+                                                Width="22"
+                                                Height="22"
+                                                CornerRadius="11"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Background="{DynamicResource AccentBrush}"
+                                                IsVisible="{Binding HasUnread}">
+                                            <TextBlock Text="{Binding UnreadText}"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="White" />
+                                        </Border>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -725,7 +741,8 @@
             </Border>
 
             <!-- ============ CONVERSATION PANEL ============ -->
-            <Border Grid.Column="2"
+            <Grid Grid.Column="2" RowDefinitions="*,Auto">
+            <Border Grid.Row="0"
                     Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrushMagic}"
                     BorderThickness="1"
@@ -991,8 +1008,7 @@
                                                             Padding="16,11"
                                                             CornerRadius="22">
                                                         <Border.ContextMenu>
-                                                            <ContextMenu Opening="OnMessageContextMenuOpening"
-                                                                         Background="{DynamicResource CardBrush}"
+                                                            <ContextMenu Background="{DynamicResource CardBrush}"
                                                                          CornerRadius="16"
                                                                          Padding="4">
                                                                 <MenuItem Header="Pin"
@@ -1035,7 +1051,21 @@
                                                                 </StackPanel>
                                                                 <TextBlock Classes="MsgTime"
                                                                            Text="{Binding DisplayTime}"
-                                                                           FontSize="10" />
+                                                                           FontSize="10"
+                                                                           VerticalAlignment="Center" />
+                                                                <Panel IsVisible="{Binding IsOwnMessage}"
+                                                                       Background="Transparent"
+                                                                       VerticalAlignment="Center"
+                                                                       ToolTip.Tip="{Binding DeliveryToolTip}">
+                                                                    <Path IsVisible="{Binding IsSingleTick}"
+                                                                          Width="11.2" Height="10" Stretch="Uniform"
+                                                                          Fill="{Binding DeliveryBrush}"
+                                                                          Data="M177.234,323.998 L106.333,253.094 L125.169,234.258 L175.074,284.162 L289.301,142.002 L310.066,158.681 Z" />
+                                                                    <Path IsVisible="{Binding IsDoubleTick}"
+                                                                          Width="16" Height="10.1" Stretch="Uniform"
+                                                                          Fill="{Binding DeliveryBrush}"
+                                                                          Data="M177.234,323.998 L106.333,253.094 L125.169,234.258 L175.074,284.162 L289.301,142.002 L310.066,158.681 Z M260.821,323.998 L226.284,289.458 L243.067,268.566 L258.664,284.162 L372.903,142.002 L393.667,158.681 Z" />
+                                                                </Panel>
                                                             </StackPanel>
                                                         </StackPanel>
                                                     </Border>
@@ -1100,6 +1130,7 @@
                                               Data="m96.836 3.1602c-1.0117-1.0117-2.4844-1.4062-3.8633-1.0352l-82.031 21.984c-6.4102 1.6875-10.238 8.25-8.5508 14.66 0.96094 3.6445 3.5742 6.6289 7.0625 8.0547l30.914 12.801 12.801 30.891c2.4883 6.1445 9.4844 9.1055 15.625 6.6211 3.5078-1.4219 6.1406-4.4102 7.1016-8.0703l21.977-82.043c0.36719-1.3789-0.027344-2.8516-1.0352-3.8633zm-84.348 36.262c-0.65234-0.26953-1.2227-0.69922-1.6562-1.2578-1.3594-1.7422-1.0469-4.2578 0.69531-5.6133 0.43359-0.3359 0.92969-0.58203 1.4609-0.71875l67.637-18.117-38.133 38.133zm55.664 47.598c-0.55078 2.1406-2.7344 3.4258-4.8711 2.8711-1.2461-0.32031-2.2617-1.2227-2.7266-2.4219l-12.398-29.977 38.129-38.125z" />
                                     </Viewbox>
                                 </Button>
+
                             </Grid>
                         </Border>
 
@@ -1123,47 +1154,45 @@
                                                FontWeight="SemiBold"
                                                Foreground="#80808080"
                                                VerticalAlignment="Center" />
-
-                                    <StackPanel Orientation="Horizontal"
-                                                Spacing="6">
-                                        <PathIcon Width="13"
-                                                  Height="13"
-                                                  Foreground="{DynamicResource NeonBrush}"
-                                                  Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
-
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <TextBlock Text="{Binding EncryptionStatus}"
-                                                       Foreground="{DynamicResource TextBrush}"
-                                                       FontSize="11"
-                                                       VerticalAlignment="Center"
-                                                       MaxWidth="240"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       ToolTip.Tip="{Binding EncryptionStatus}"/>
-
-                                            <Button Classes="Link"
-                                                    Command="{Binding VerifyEncryptionCommand}"
-                                                    IsEnabled="{Binding IsEncryptionReady}"
-                                                    Padding="0"
-                                                    FontSize="11"
-                                                    Content="Verify keys"
-                                                    ToolTip.Tip="Compare and verify device fingerprints"/>
-                                            <Button Classes="Link"
-                                                    Content="Devices"
-                                                    FontSize="11"
-                                                    Padding="0"
-                                                    IsEnabled="{Binding IsEncryptionReady}"
-                                                    Command="{Binding ManageEncryptionDevicesCommand}" />
-                                        </StackPanel>
-                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
                     </Grid>
 
                     <!-- Profile Tab -->
                     <views:ProfileView IsVisible="{Binding IsProfileTabOpen}" />
                 </Panel>
             </Border>
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,16,-5"
+                        IsVisible="{Binding IsChatTabActive}"
+                        Spacing="6">
+                <PathIcon Width="8" Height="8"
+                          Foreground="{DynamicResource NeonBrush}"
+                          Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="{Binding EncryptionStatus}"
+                               Foreground="{DynamicResource TextBrush}"
+                               FontSize="9"
+                               VerticalAlignment="Center"
+                               MaxWidth="240"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding EncryptionStatus}"/>
+                    <Button Classes="Link" Margin="0,0,0,-2"
+                            Command="{Binding VerifyEncryptionCommand}"
+                            IsEnabled="{Binding IsEncryptionReady}"
+                            Padding="0" FontSize="8" Content="Verify keys"
+                            ToolTip.Tip="Compare and verify device fingerprints"/>
+                    <Button Classes="Link" Margin="0,0,0,-2" Content="Devices" FontSize="8" Padding="0"
+                            IsEnabled="{Binding IsEncryptionReady}"
+                            Command="{Binding ManageEncryptionDevicesCommand}" />
+                </StackPanel>
+            </StackPanel>
+            </Grid>
         </Grid>
 
         <!-- Group creation dialog overlay -->

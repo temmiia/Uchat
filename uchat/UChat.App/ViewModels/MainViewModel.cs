@@ -552,6 +552,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async Task InitializeAsync()
     {
         StartEncryption();
+        SubscribeSocialEvents();
+        StartSocialTimer();
+
         try
         {
             await _signalR.ConnectAsync();
@@ -1471,6 +1474,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                 _ = LoadPinnedMessagesAsync(conversationId, version);
                 _ = RefreshSelectedChatBlockStatusAsync(currentChat, version);
             }
+
+            await AfterConversationLoadedAsync(conversationId);
         }
         catch (Exception ex)
         {
@@ -1724,6 +1729,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
 
         message.IsPinned = PinnedMessages.Any(p => p.MessageId == message.MessageId);
+        ApplyStoredStatus(message);
 
         return message;
     }
@@ -1768,7 +1774,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         Dispatcher.UIThread.Post(() =>
         {
             if (SelectedConversation?.ConversationId == message.ConversationId)
+            {
                 AddMessage(message);
+                RequestMarkRead();
+            }
         });
     }
 
@@ -1867,6 +1876,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             RefreshPinnedMessagesFromLocal();
             _ = LoadPinnedMessagesAsync(conversation.ConversationId, version);
             _ = RefreshSelectedChatBlockStatusAsync(conversation, version);
+            await AfterConversationLoadedAsync(conversation.ConversationId);
         }
         catch (Exception ex)
         {
@@ -2120,6 +2130,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopEncryptionAsync();
+        UnsubscribeSocialEvents();
         _signalR.MessageReceived -= OnMessageReceived;
         _signalR.MessageEdited -= OnMessageEdited;
         _signalR.MessageDeleted -= OnMessageDeleted;

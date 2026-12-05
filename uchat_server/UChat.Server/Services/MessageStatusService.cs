@@ -108,8 +108,9 @@ public sealed class MessageStatusService
                 .AsNoTracking()
                 .Where(d =>
                     d.ConversationId == conversationId &&
-                    requestedIds.Contains(d.MessageId))
-                .Select(d => d.MessageId)
+                    (requestedIds.Contains(d.MessageId) ||
+                     (d.ClientMessageId != null && requestedIds.Contains(d.ClientMessageId.Value))))
+                .Select(d => d.ClientMessageId ?? d.MessageId)
                 .Distinct()
                 .ToListAsync(ct);
 
@@ -198,7 +199,7 @@ public sealed class MessageStatusService
         var existing = await _db.MessageReceipts
             .FirstOrDefaultAsync(r =>
                 r.ConversationId == delivery.ConversationId &&
-                r.MessageId == delivery.MessageId &&
+                r.MessageId == (delivery.ClientMessageId ?? delivery.MessageId) &&
                 r.AccountId == recipientAccountId, ct);
 
         var shouldNotify = false;
@@ -206,7 +207,7 @@ public sealed class MessageStatusService
         {
             _db.MessageReceipts.Add(new MessageReceipt(
                 delivery.ConversationId,
-                delivery.MessageId,
+                delivery.ClientMessageId ?? delivery.MessageId,
                 recipientAccountId,
                 deliveredAtUtc: ackTime));
             shouldNotify = true;
@@ -234,7 +235,7 @@ public sealed class MessageStatusService
         {
             await _events.PublishMessageStatusChangedAsync(
                 delivery.ConversationId,
-                delivery.MessageId,
+                delivery.ClientMessageId ?? delivery.MessageId,
                 MessageDeliveryStatus.Delivered.ToString(),
                 ackTime,
                 recipientAccountId,
@@ -282,7 +283,8 @@ public sealed class MessageStatusService
                     .AsNoTracking()
                     .Where(d =>
                         d.ConversationId == conversationId &&
-                        d.MessageId == upToMessageId.Value)
+                        (d.MessageId == upToMessageId.Value ||
+                         d.ClientMessageId == upToMessageId.Value))
                     .OrderBy(d => d.CreatedAtUtc)
                     .Select(d => (DateTime?)d.CreatedAtUtc)
                     .FirstOrDefaultAsync(ct);
@@ -315,7 +317,7 @@ public sealed class MessageStatusService
                     d.ConversationId == conversationId &&
                     d.CreatedAtUtc <= cutoffUtc)
                 .OrderByDescending(d => d.CreatedAtUtc)
-                .Select(d => new { d.MessageId, d.CreatedAtUtc })
+                .Select(d => new { MessageId = d.ClientMessageId ?? d.MessageId, d.CreatedAtUtc })
                 .FirstOrDefaultAsync(ct);
 
             if (latestPlaintext is not null && latestEncrypted is not null)
@@ -362,7 +364,7 @@ public sealed class MessageStatusService
                   d.CreatedAtUtc <= cutoffUtc &&
                   recipDev.AccountId == readerAccountId &&
                   senderDev.AccountId != readerAccountId
-            select d.MessageId
+            select d.ClientMessageId ?? d.MessageId
         ).Distinct().ToListAsync(ct);
 
         var allMessageIds = plaintextToMark
@@ -511,7 +513,7 @@ public sealed class MessageStatusService
                   (hasCutoff ? d.CreatedAtUtc >= cutoff : d.CreatedAtUtc > cutoff) &&
                   recipDev.AccountId == accountId &&
                   senderDev.AccountId != accountId
-            select d.MessageId
+            select d.ClientMessageId ?? d.MessageId
         ).Distinct().ToListAsync(ct);
 
         var unreadTotal = new HashSet<Guid>();
@@ -648,11 +650,13 @@ public sealed class MessageStatusService
 
         if (idFilter is { Count: > 0 })
         {
-            encryptedQuery = encryptedQuery.Where(d => idFilter.Contains(d.MessageId));
+            encryptedQuery = encryptedQuery.Where(d =>
+                idFilter.Contains(d.MessageId) ||
+                (d.ClientMessageId != null && idFilter.Contains(d.ClientMessageId.Value)));
         }
 
         var encrypted = await encryptedQuery
-            .GroupBy(d => d.MessageId)
+            .GroupBy(d => d.ClientMessageId ?? d.MessageId)
             .Select(g => new
             {
                 MessageId = g.Key,
@@ -801,7 +805,8 @@ public sealed class MessageStatusService
                 .AsNoTracking()
                 .AnyAsync(d =>
                     d.ConversationId == conversationId &&
-                    d.MessageId == messageId, ct);
+                    (d.MessageId == messageId ||
+                     d.ClientMessageId == messageId), ct);
 
             if (!existsInEncrypted)
             {

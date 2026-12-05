@@ -54,6 +54,7 @@ public static class EncryptedDeliverySchema
             CREATE TABLE IF NOT EXISTS EncryptedDeliveries (
                 Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
                 MessageId TEXT NOT NULL,
+                ClientMessageId TEXT NULL,
                 ConversationId TEXT NOT NULL,
                 SenderDeviceId TEXT NOT NULL,
                 RecipientDeviceId TEXT NOT NULL,

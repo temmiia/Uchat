@@ -22,6 +22,11 @@ public sealed class ChatSignalRClient : IAsyncDisposable
     public event Action<string, bool>? UserPresenceChanged;
     public event Action<PinnedMessageResponse>? MessagePinned;
     public event Action<Guid, Guid>? MessageUnpinned;
+    public event Action<MessageStatusChangedEvent>? MessageStatusChanged;
+    public event Action<MessagesReadEvent>? MessagesRead;
+    public event Action<UnreadCountChangedEvent>? UnreadCountChanged;
+    public event Action<UserTypingEvent>? UserTyping;
+    public event Action<UserPresenceEvent>? UserPresenceUpdated;
 
     public ChatSignalRClient()
     {
@@ -80,6 +85,31 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             EncryptedDeliveryAvailable?.Invoke();
         });
 
+        _connection.On<MessageStatusChangedEvent>("MessageStatusChanged", evt =>
+        {
+            MessageStatusChanged?.Invoke(evt);
+        });
+
+        _connection.On<MessagesReadEvent>("MessagesRead", evt =>
+        {
+            MessagesRead?.Invoke(evt);
+        });
+
+        _connection.On<UnreadCountChangedEvent>("UnreadCountChanged", evt =>
+        {
+            UnreadCountChanged?.Invoke(evt);
+        });
+
+        _connection.On<UserTypingEvent>("UserTyping", evt =>
+        {
+            UserTyping?.Invoke(evt);
+        });
+
+        _connection.On<UserPresenceEvent>("UserPresenceUpdated", evt =>
+        {
+            UserPresenceUpdated?.Invoke(evt);
+        });
+
         _connection.Reconnected += connectionId =>
         {
             Reconnected?.Invoke();
@@ -124,6 +154,24 @@ public sealed class ChatSignalRClient : IAsyncDisposable
 
     public Task<IReadOnlyList<string>> GetOnlineUsersAsync() =>
         _connection.InvokeAsync<IReadOnlyList<string>>("GetOnlineUsers");
+
+    public Task MarkConversationReadAsync(
+        Guid conversationId,
+        Guid? upToMessageId) =>
+        _connection.InvokeAsync(
+            "MarkConversationAsRead",
+            conversationId,
+            upToMessageId);
+
+    public Task StartTypingAsync(Guid conversationId) =>
+        _connection.InvokeAsync(
+            "StartTyping",
+            conversationId);
+
+    public Task StopTypingAsync(Guid conversationId) =>
+        _connection.InvokeAsync(
+            "StopTyping",
+            conversationId);
 
     public Task SendMessageAsync(
         Guid conversationId,

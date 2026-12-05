@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -53,6 +52,17 @@ public partial class MainWindow : Window
             await viewModel.InitializeAsync();
         };
 
+        // Messages count as read only while the window is in the foreground
+        Activated += (_, _) => viewModel.SetWindowActive(true);
+        Deactivated += (_, _) => viewModel.SetWindowActive(false);
+
+        // "(3) UChat" in the title bar / taskbar when there are unread messages
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.WindowTitle))
+                Title = viewModel.WindowTitle;
+        };
+
         Closed += async (_, _) =>
         {
             await viewModel.DisposeAsync();
@@ -80,16 +90,6 @@ public partial class MainWindow : Window
             control.DataContext is not Models.ChatMessage)
         {
             e.Handled = true;
-        }
-    }
-
-    private void OnMessageContextMenuOpening(object? sender, CancelEventArgs e)
-    {
-        if (sender is ContextMenu menu &&
-            menu.DataContext is Models.ChatMessage message &&
-            !message.IsOwnMessage)
-        {
-            e.Cancel = true;
         }
     }
 
@@ -187,4 +187,3 @@ public partial class MainWindow : Window
     }
 
 }
-

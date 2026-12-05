@@ -27,9 +27,32 @@ public static class DatabaseInitializer
 
             await EncryptedDeliverySchema.InitializeAsync(
                 context, cancellationToken);
+            await EnsureDeliveryClientMessageIdAsync(
+                context, cancellationToken);
             await EnsureAccountSecurityExistsAsync(
     context, cancellationToken);
         }
+    }
+
+    private static async Task EnsureDeliveryClientMessageIdAsync(
+        AppDbContext context,
+        CancellationToken ct)
+    {
+        var columns = await GetExistingColumnsAsync(
+            context, "PRAGMA table_info(EncryptedDeliveries);", ct);
+
+        if (!columns.Contains("ClientMessageId"))
+        {
+            await context.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE EncryptedDeliveries ADD COLUMN ClientMessageId TEXT NULL;", ct);
+        }
+
+        await context.Database.ExecuteSqlRawAsync(
+            """
+            CREATE INDEX IF NOT EXISTS
+                IX_EncryptedDeliveries_ConversationId_ClientMessageId
+            ON EncryptedDeliveries(ConversationId, ClientMessageId);
+            """, ct);
     }
 
     private static async Task EnsureColumnsExistAsync(AppDbContext context, CancellationToken cancellationToken)

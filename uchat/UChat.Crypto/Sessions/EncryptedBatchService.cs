@@ -106,7 +106,8 @@ public sealed class EncryptedBatchService(
                                 sessionId,
                                 plaintext,
                                 content.ConversationId,
-                                target.Address.DeviceId);
+                                target.Address.DeviceId,
+                                content.ClientMessageId);
                     }
                     else
                     {
@@ -119,7 +120,8 @@ public sealed class EncryptedBatchService(
                                 target.Bundle!,
                                 target.TrustedIdentity,
                                 plaintext,
-                                content.ConversationId);
+                                content.ConversationId,
+                                content.ClientMessageId);
                     }
                 }
                 finally

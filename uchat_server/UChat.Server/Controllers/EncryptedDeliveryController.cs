@@ -207,6 +207,9 @@ public sealed class EncryptedDeliveryController(
         var delivery = new EncryptedDelivery
         {
             MessageId = request.MessageId,
+            ClientMessageId = request.ClientMessageId is { } cid && cid != Guid.Empty
+                ? cid
+                : null,
             ConversationId = request.ConversationId,
             SenderDeviceId = senderDeviceId.Value,
             RecipientDeviceId = request.RecipientDeviceId,

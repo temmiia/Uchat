@@ -12,17 +12,12 @@ namespace UChat.App.Services;
 
 public sealed class PinnedMessagesApiClient
 {
-    private static readonly HttpClient Http = new()
-    {
-        BaseAddress = new Uri("http://localhost:5049/")
-    };
-
     private static readonly JsonSerializerOptions JsonOptions =
         new(JsonSerializerDefaults.Web);
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string url)
     {
-        var request = new HttpRequestMessage(method, url);
+        var request = new HttpRequestMessage(method, NetworkConfig.GetApiUri(url));
 
         if (!string.IsNullOrWhiteSpace(AuthSession.AccessToken))
         {
@@ -41,7 +36,7 @@ public sealed class PinnedMessagesApiClient
             HttpMethod.Get,
             $"api/conversations/{conversationId}/pins");
 
-        using var response = await Http.SendAsync(request, cancellationToken);
+        using var response = await NetworkConfig.Http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response);
 
         return await response.Content.ReadFromJsonAsync<List<PinnedMessageResponse>>(
@@ -59,7 +54,7 @@ public sealed class PinnedMessagesApiClient
             HttpMethod.Post,
             $"api/conversations/{conversationId}/pins/{messageId}");
 
-        using var response = await Http.SendAsync(request, cancellationToken);
+        using var response = await NetworkConfig.Http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response);
 
         if (response.Content.Headers.ContentLength == 0)
@@ -86,7 +81,7 @@ public sealed class PinnedMessagesApiClient
             HttpMethod.Delete,
             $"api/conversations/{conversationId}/pins/{messageId}");
 
-        using var response = await Http.SendAsync(request, cancellationToken);
+        using var response = await NetworkConfig.Http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response);
     }
 

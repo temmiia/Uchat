@@ -47,7 +47,8 @@ public sealed class TransactionalRatchetService(
         Guid sessionId,
         byte[] plaintext,
         Guid? conversationId,
-        Guid? recipientDeviceId)
+        Guid? recipientDeviceId,
+        Guid? clientMessageId = null)
     {
         using var session =
             LoadSession(tx, sessionId);
@@ -86,7 +87,8 @@ public sealed class TransactionalRatchetService(
                     false,
                     EncryptedTransportCodec.Encode(
                         new EncryptedTransportPayload(
-                            null, envelope))));
+                            null, envelope)),
+                    ClientMessageId: clientMessageId));
         }
 
         return envelope;

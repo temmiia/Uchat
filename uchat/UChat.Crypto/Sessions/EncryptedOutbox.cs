@@ -13,7 +13,8 @@ public sealed record PendingEncryptedDelivery(
     Guid MessageId,
     bool IsInitial,
     string Payload,
-    long Sequence = 0);
+    long Sequence = 0,
+    Guid? ClientMessageId = null);
 
 [SupportedOSPlatform("windows")]
 public sealed class EncryptedOutbox(

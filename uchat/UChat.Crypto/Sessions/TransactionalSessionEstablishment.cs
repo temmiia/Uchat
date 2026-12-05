@@ -55,7 +55,8 @@ public sealed class TransactionalSessionEstablishment(
         PreKeyBundleResponse recipient,
         string trustedRecipientIdentity,
         byte[] plaintext,
-        Guid? conversationId)
+        Guid? conversationId,
+        Guid? clientMessageId = null)
     {
         var result = SessionEstablishment.Initiate(
             sender,
@@ -112,7 +113,8 @@ public sealed class TransactionalSessionEstablishment(
                     true,
                     EncryptedTransportCodec.Encode(
                         new EncryptedTransportPayload(
-                            result.Message, null))));
+                            result.Message, null)),
+                    ClientMessageId: clientMessageId));
         }
 
         return result.Message;
