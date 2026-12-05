@@ -1,4 +1,3 @@
-
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:UChat.App.ViewModels"
@@ -42,6 +41,45 @@
         </Style>
         <Style Selector="Button.CloseBtn:pointerover">
             <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Border.Msg.pinned">
+            <Setter Property="BorderBrush" Value="{DynamicResource NeonBrush}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+        </Style>
+
+        <!-- Message row alignment & quick hover actions -->
+        <Style Selector="StackPanel.MsgRow">
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style Selector="StackPanel.MsgRow.own">
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+        <Style Selector="StackPanel.MsgHoverActions">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Grid.MsgRowHost:pointerover StackPanel.MsgHoverActions">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
+        </Style>
+        <Style Selector="Button.MsgQuickBtn">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="{DynamicResource SidebarCardBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushMagic}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.MsgQuickBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         </Style>
 
         <!-- Left panel action buttons -->
@@ -187,7 +225,7 @@
             <Setter Property="Foreground" Value="#99FFFFFF"/>
         </Style>
 
-        <!-- Â«Load older messagesÂ» -->
+        <!-- «Load older messages» -->
         <Style Selector="Button.LoadOlderBtn">
             <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
@@ -243,7 +281,7 @@
                         Spacing="8"
                         Margin="18,0,0,0"
                         VerticalAlignment="Center">
-                <TextBlock Text="âœ±"
+                <TextBlock Text="✦"
                            FontSize="14"
                            Foreground="{DynamicResource NeonBrush}"
                            VerticalAlignment="Center" />
@@ -640,14 +678,12 @@
                                                     ClipToBounds="True"
                                                     Background="{DynamicResource AccentBrush}">
                                                 <Panel>
-                                                    
                                                     <TextBlock Text="{Binding Initials}"
                                                                HorizontalAlignment="Center"
                                                                VerticalAlignment="Center"
                                                                FontWeight="SemiBold"
                                                                Foreground="White"
                                                                IsVisible="{Binding AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                
                                                     <Image Source="{Binding AvatarBitmap}"
                                                            Stretch="UniformToFill"
                                                            RenderOptions.BitmapInterpolationMode="HighQuality"
@@ -700,79 +736,170 @@
                     <Grid RowDefinitions="Auto,*,Auto,Auto"
                           IsVisible="{Binding IsChatTabActive}">
 
-                        <!-- Header: avatar, name -->
-                        <Grid Grid.Row="0" Margin="15,23,15,12" ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                            <Border Grid.ColumnSpan="2"
+                        <!-- Header + Blocked & Pinned notification banners -->
+                        <StackPanel Grid.Row="0" Margin="15,23,15,12" Spacing="10">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                                <Border Grid.ColumnSpan="2"
+                                        Background="{DynamicResource CardBrush}"
+                                        CornerRadius="24"
+                                        Padding="18,20"
+                                        VerticalAlignment="Center">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                        <!-- Clickable avatar to open user profile -->
+                                        <Button Classes="AvatarBtn"
+                                                Width="54" Height="54"
+                                                CornerRadius="27"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                Command="{Binding OpenTargetUserProfileCommand}"
+                                                ToolTip.Tip="View profile">
+                                            <Grid Width="52" Height="52">
+                                                <Border Width="52" Height="52"
+                                                        CornerRadius="26"
+                                                        ClipToBounds="True"
+                                                        Background="{DynamicResource AccentGradientBrush}">
+                                                    <Panel>
+                                                        <TextBlock Text="{Binding SelectedConversation.Initials}"
+                                                                   FontSize="17"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="White"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"
+                                                                   IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                        <Image Source="{Binding SelectedConversation.AvatarBitmap}"
+                                                               Stretch="UniformToFill"
+                                                               RenderOptions.BitmapInterpolationMode="HighQuality"
+                                                               IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                                    </Panel>
+                                                </Border>
+                                                <!-- Online status dot on active chat avatar -->
+                                                <Border Width="14" Height="14"
+                                                        CornerRadius="7"
+                                                        Background="{Binding SelectedConversation.StatusBrush}"
+                                                        BorderBrush="{DynamicResource CardBrush}"
+                                                        BorderThickness="2"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Bottom"
+                                                        Margin="0,0,-1,-1" />
+                                            </Grid>
+                                        </Button>
+
+                                        <StackPanel Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Spacing="3"
+                                                    IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                            <TextBlock Text="{Binding SelectedConversation.DisplayName}"
+                                                       FontSize="19"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Border Width="8" Height="8"
+                                                        CornerRadius="4"
+                                                        Background="{Binding SelectedConversation.StatusBrush}"
+                                                        VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SelectedConversation.StatusText}"
+                                                           FontSize="12"
+                                                           Foreground="{Binding SelectedConversation.StatusTextBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <!-- Pinned messages window trigger button -->
+                                        <Button Grid.Column="2"
+                                                Classes="MsgQuickBtn"
+                                                Width="38"
+                                                Height="38"
+                                                CornerRadius="19"
+                                                IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                Command="{Binding OpenPinnedDialogCommand}"
+                                                ToolTip.Tip="Pinned messages">
+                                            <PathIcon Width="16"
+                                                      Height="16"
+                                                      Foreground="{DynamicResource NeonBrush}"
+                                                      Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- Banner shown when target user has blocked you -->
+                            <Border Padding="14,10"
+                                    CornerRadius="14"
+                                    Background="#26FF6B6B"
+                                    BorderBrush="#66FF6B6B"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding IsSelectedChatBlockedByTarget}">
+                                <TextBlock Text="This user has blocked you."
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF8E8E"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+                            <!-- Telegram-style Pinned Message Bar -->
+                            <Border Padding="12,9"
+                                    CornerRadius="16"
                                     Background="{DynamicResource CardBrush}"
-                                    CornerRadius="24"
-                                    Padding="18,20"
-                                    VerticalAlignment="Center">
-                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                                    <!-- Clickable avatar to open user profile -->
-                                    <Button Classes="AvatarBtn"
-                                            Width="54" Height="54"
-                                            CornerRadius="27"
-                                            Padding="0"
+                                    BorderBrush="{DynamicResource BorderBrushMagic}"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding HasPinnedMessages}">
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                    <Border Width="3"
+                                            CornerRadius="2"
+                                            Background="{DynamicResource NeonBrush}" />
+
+                                    <Button Grid.Column="1"
                                             Background="Transparent"
                                             BorderThickness="0"
+                                            Padding="0"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left"
                                             Cursor="Hand"
-                                            IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                            Command="{Binding OpenTargetUserProfileCommand}"
-                                            ToolTip.Tip="View profile">
-                                        <Grid Width="52" Height="52">
-                                            <Border Width="52" Height="52"
-                                                    CornerRadius="26"
-                                                    ClipToBounds="True"
-                                                    Background="{DynamicResource AccentGradientBrush}">
-                                                <Panel>
-                                                    <TextBlock Text="{Binding SelectedConversation.Initials}"
-                                                               FontSize="17"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="White"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center"
-                                                               IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNull}}" />
-                                                    <Image Source="{Binding SelectedConversation.AvatarBitmap}"
-                                                           Stretch="UniformToFill"
-                                                           RenderOptions.BitmapInterpolationMode="HighQuality"
-                                                           IsVisible="{Binding SelectedConversation.AvatarBitmap, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                                </Panel>
-                                            </Border>
-                                            <!-- Online status dot on active chat avatar -->
-                                            <Border Width="14" Height="14"
-                                                    CornerRadius="7"
-                                                    Background="{Binding SelectedConversation.StatusBrush}"
-                                                    BorderBrush="{DynamicResource CardBrush}"
-                                                    BorderThickness="2"
-                                                    HorizontalAlignment="Right"
-                                                    VerticalAlignment="Bottom"
-                                                    Margin="0,0,-1,-1" />
-                                        </Grid>
+                                            Command="{Binding JumpToPinnedMessageCommand}"
+                                            CommandParameter="{Binding LatestPinnedMessage}"
+                                            ToolTip.Tip="Jump to pinned message">
+                                        <StackPanel Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <PathIcon Width="11"
+                                                          Height="11"
+                                                          Foreground="{DynamicResource NeonBrush}"
+                                                          Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                                <TextBlock Text="{Binding PinnedMessagesCountText}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource NeonBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding LatestPinnedMessage.DisplayContent}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       MaxLines="1"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
                                     </Button>
 
-                                    <StackPanel Grid.Column="1"
-                                                VerticalAlignment="Center"
-                                                Spacing="3"
-                                                IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                        <TextBlock Text="{Binding SelectedConversation.DisplayName}"
-                                                   FontSize="19"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <Border Width="8" Height="8"
-                                                    CornerRadius="4"
-                                                    Background="{Binding SelectedConversation.StatusBrush}"
-                                                    VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding SelectedConversation.StatusText}"
-                                                       FontSize="12"
-                                                       Foreground="{Binding SelectedConversation.StatusTextBrush}"
-                                                       VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </StackPanel>
+                                    <Button Grid.Column="2"
+                                            Classes="SubtlePill"
+                                            Content="All pins"
+                                            Padding="10,5"
+                                            FontSize="11"
+                                            Command="{Binding OpenPinnedDialogCommand}"
+                                            ToolTip.Tip="Open all pinned messages" />
+
+                                    <Button Grid.Column="3"
+                                            Classes="CaptionBtn"
+                                            Width="26"
+                                            Height="26"
+                                            CornerRadius="13"
+                                            Content="✕"
+                                            Command="{Binding UnpinLatestMessageCommand}"
+                                            ToolTip.Tip="Unpin message" />
                                 </Grid>
                             </Border>
-                        </Grid>
+                        </StackPanel>
 
                         <!-- No messages / no chat selected -->
                         <StackPanel Grid.Row="1"
@@ -788,7 +915,8 @@
                         </StackPanel>
 
                         <!-- Message history -->
-                        <ScrollViewer Grid.Row="1"
+                        <ScrollViewer x:Name="MessagesScrollViewer"
+                                      Grid.Row="1"
                                       Padding="28,8,28,8"
                                       IsVisible="{Binding SelectedConversation, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <StackPanel Spacing="8">
@@ -797,7 +925,8 @@
                                         Command="{Binding LoadOlderMessagesCommand}"
                                         IsVisible="{Binding HasMoreMessages}"
                                         HorizontalAlignment="Center" />
-                                <ItemsControl ItemsSource="{Binding TimelineItems}">
+                                <ItemsControl x:Name="MessagesItemsControl"
+                                              ItemsSource="{Binding TimelineItems}">
                                     <ItemsControl.DataTemplates>
                                         <DataTemplate x:DataType="models:DateSeparatorItem">
                                             <Border HorizontalAlignment="Center"
@@ -808,44 +937,126 @@
                                                     BorderBrush="{DynamicResource BorderBrushMagic}"
                                                     BorderThickness="1">
                                                 <TextBlock Text="{Binding Label}"
-                                                            FontSize="11"
-                                                            FontWeight="SemiBold"
-                                                            Foreground="{DynamicResource MutedTextBrush}" />
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource MutedTextBrush}" />
                                             </Border>
                                         </DataTemplate>
                                         <DataTemplate x:DataType="models:ChatMessage">
-                                            <Border Classes="Msg"
-                                                    Classes.own="{Binding IsOwnMessage}"
-                                                    ContextRequested="OnMessageContextRequested"
-                                                    MaxWidth="520"
-                                                    Margin="0,4"
-                                                    Padding="16,11"
-                                                    CornerRadius="22">
-                                                <Border.ContextMenu>
-                                                    <ContextMenu Opening="OnMessageContextMenuOpening"
-                                                                 Background="{DynamicResource CardBrush}"
-                                                                 CornerRadius="16"
-                                                                 Padding="4">
-                                                        <MenuItem Header="Edit"
-                                                                  IsVisible="{Binding IsOwnMessage}"
-                                                                  Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).EditMessageCommand}"
-                                                                  CommandParameter="{Binding}" />
-                                                        <MenuItem Header="Delete"
-                                                                  IsVisible="{Binding IsOwnMessage}"
-                                                                  Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).DeleteMessageCommand}"
-                                                                  CommandParameter="{Binding}" />
-                                                    </ContextMenu>
-                                                </Border.ContextMenu>
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Classes="MsgText"
-                                                               Text="{Binding Content}"
-                                                               TextWrapping="Wrap" />
-                                                    <TextBlock Classes="MsgTime"
-                                                               Text="{Binding DisplayTime}"
-                                                               FontSize="10"
-                                                               HorizontalAlignment="Right" />
+                                            <Grid Classes="MsgRowHost"
+                                                  Background="Transparent"
+                                                  Margin="0,4">
+                                                <StackPanel Classes="MsgRow"
+                                                            Classes.own="{Binding IsOwnMessage}"
+                                                            Orientation="Horizontal"
+                                                            Spacing="6">
+                                                    <!-- Quick hover actions on the left for own messages -->
+                                                    <StackPanel Classes="MsgHoverActions"
+                                                                Orientation="Horizontal"
+                                                                Spacing="4"
+                                                                VerticalAlignment="Center"
+                                                                IsVisible="{Binding IsOwnMessage}">
+                                                        <Button Classes="MsgQuickBtn"
+                                                                Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).TogglePinMessageCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Pin / Unpin">
+                                                            <PathIcon Width="13" Height="13"
+                                                                      Foreground="{DynamicResource NeonBrush}"
+                                                                      Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                                        </Button>
+                                                        <Button Classes="MsgQuickBtn"
+                                                                Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).EditMessageCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Edit">
+                                                            <PathIcon Width="13" Height="13"
+                                                                      Foreground="{DynamicResource MutedTextBrush}"
+                                                                      Data="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z" />
+                                                        </Button>
+                                                        <Button Classes="MsgQuickBtn"
+                                                                Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).DeleteMessageCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Delete">
+                                                            <PathIcon Width="13" Height="13"
+                                                                      Foreground="#FF6B6B"
+                                                                      Data="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                                                        </Button>
+                                                    </StackPanel>
+
+                                                    <!-- Message bubble -->
+                                                    <Border Classes="Msg"
+                                                            Classes.own="{Binding IsOwnMessage}"
+                                                            Classes.pinned="{Binding IsPinned}"
+                                                            ContextRequested="OnMessageContextRequested"
+                                                            MaxWidth="520"
+                                                            Padding="16,11"
+                                                            CornerRadius="22">
+                                                        <Border.ContextMenu>
+                                                            <ContextMenu Opening="OnMessageContextMenuOpening"
+                                                                         Background="{DynamicResource CardBrush}"
+                                                                         CornerRadius="16"
+                                                                         Padding="4">
+                                                                <MenuItem Header="Pin"
+                                                                          IsVisible="{Binding !IsPinned}"
+                                                                          Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).TogglePinMessageCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="Unpin"
+                                                                          IsVisible="{Binding IsPinned}"
+                                                                          Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).TogglePinMessageCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="Edit"
+                                                                          IsVisible="{Binding IsOwnMessage}"
+                                                                          Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).EditMessageCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                                <MenuItem Header="Delete"
+                                                                          IsVisible="{Binding IsOwnMessage}"
+                                                                          Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).DeleteMessageCommand}"
+                                                                          CommandParameter="{Binding}" />
+                                                            </ContextMenu>
+                                                        </Border.ContextMenu>
+                                                        <StackPanel Spacing="6">
+                                                            <TextBlock Classes="MsgText"
+                                                                       Text="{Binding Content}"
+                                                                       TextWrapping="Wrap" />
+                                                            <StackPanel Orientation="Horizontal"
+                                                                        Spacing="6"
+                                                                        HorizontalAlignment="Right">
+                                                                <StackPanel Orientation="Horizontal"
+                                                                            Spacing="3"
+                                                                            VerticalAlignment="Center"
+                                                                            IsVisible="{Binding IsPinned}">
+                                                                    <PathIcon Width="10"
+                                                                              Height="10"
+                                                                              Foreground="{DynamicResource NeonBrush}"
+                                                                              Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                                                    <TextBlock Classes="MsgTime"
+                                                                               Text="Pinned"
+                                                                               FontSize="10"
+                                                                               FontWeight="SemiBold" />
+                                                                </StackPanel>
+                                                                <TextBlock Classes="MsgTime"
+                                                                           Text="{Binding DisplayTime}"
+                                                                           FontSize="10" />
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- Quick hover action on the right for incoming messages -->
+                                                    <StackPanel Classes="MsgHoverActions"
+                                                                Orientation="Horizontal"
+                                                                Spacing="4"
+                                                                VerticalAlignment="Center"
+                                                                IsVisible="{Binding !IsOwnMessage}">
+                                                        <Button Classes="MsgQuickBtn"
+                                                                Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).TogglePinMessageCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Pin / Unpin">
+                                                            <PathIcon Width="13" Height="13"
+                                                                      Foreground="{DynamicResource NeonBrush}"
+                                                                      Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                                                        </Button>
+                                                    </StackPanel>
                                                 </StackPanel>
-                                            </Border>
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsControl.DataTemplates>
                                 </ItemsControl>
@@ -905,47 +1116,46 @@
                                         Background="LightSlateGray"
                                         VerticalAlignment="Center" />
                                 <StackPanel Spacing="4">
-    <TextBlock Text="{Binding Status}"
-                                           MaxWidth="500"
-                                           TextTrimming="CharacterEllipsis"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
-                                           Foreground="#80808080"
-                                           VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Status}"
+                                               MaxWidth="500"
+                                               TextTrimming="CharacterEllipsis"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#80808080"
+                                               VerticalAlignment="Center" />
 
-    <StackPanel Orientation="Horizontal"
-                Spacing="6">
+                                    <StackPanel Orientation="Horizontal"
+                                                Spacing="6">
+                                        <PathIcon Width="13"
+                                                  Height="13"
+                                                  Foreground="{DynamicResource NeonBrush}"
+                                                  Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
 
-        <PathIcon Width="13"
-                  Height="13"
-                  Foreground="{DynamicResource NeonBrush}"
-                  Data="M12,2 L3,6 L3,12 C3,17 7,21 12,23 C17,21 21,17 21,12 L21,6 Z"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <TextBlock Text="{Binding EncryptionStatus}"
+                                                       Foreground="{DynamicResource TextBrush}"
+                                                       FontSize="11"
+                                                       VerticalAlignment="Center"
+                                                       MaxWidth="240"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding EncryptionStatus}"/>
 
-        <StackPanel Orientation="Horizontal" Spacing="12">
-    <TextBlock Text="{Binding EncryptionStatus}"
-               Foreground="{DynamicResource TextBrush}"
-               FontSize="11"
-               VerticalAlignment="Center"
-               MaxWidth="240"
-               TextTrimming="CharacterEllipsis"
-               ToolTip.Tip="{Binding EncryptionStatus}"/>
-
-    <Button Classes="Link"
-            Command="{Binding VerifyEncryptionCommand}"
-            IsEnabled="{Binding IsEncryptionReady}"
-            Padding="0"
-            FontSize="11"
-            Content="Verify keys"
-            ToolTip.Tip="Compare and verify device fingerprints"/>
-    <Button Classes="Link"
-            Content="Devices"
-            FontSize="11"
-            Padding="0"
-            IsEnabled="{Binding IsEncryptionReady}"
-            Command="{Binding ManageEncryptionDevicesCommand}" />
-</StackPanel>
-    </StackPanel>
-</StackPanel>
+                                            <Button Classes="Link"
+                                                    Command="{Binding VerifyEncryptionCommand}"
+                                                    IsEnabled="{Binding IsEncryptionReady}"
+                                                    Padding="0"
+                                                    FontSize="11"
+                                                    Content="Verify keys"
+                                                    ToolTip.Tip="Compare and verify device fingerprints"/>
+                                            <Button Classes="Link"
+                                                    Content="Devices"
+                                                    FontSize="11"
+                                                    Padding="0"
+                                                    IsEnabled="{Binding IsEncryptionReady}"
+                                                    Command="{Binding ManageEncryptionDevicesCommand}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -985,7 +1195,7 @@
                                        VerticalAlignment="Center" />
 
                             <Button Grid.Column="1"
-                                    Content="âœ•"
+                                    Content="✕"
                                     Classes="CaptionBtn"
                                     Command="{Binding CloseGroupDialogCommand}" />
 
@@ -1053,11 +1263,11 @@
                                                        Foreground="{DynamicResource TextBrush}"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="âœ•"
+                                                    Content="✕"
                                                     Background="Transparent"
                                                     Padding="4,0"
-                                                    IsEnabled="{Binding $parent[Window].((vm:MainViewModel)DataContext).CanEditGroup}"
-                                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveGroupMemberCommand}"
+                                                    IsEnabled="{Binding #MainRoot.((vm:MainViewModel)DataContext).CanEditGroup}"
+                                                    Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).RemoveGroupMemberCommand}"
                                                     CommandParameter="{Binding}" />
                                         </Grid>
                                     </Border>
@@ -1136,7 +1346,7 @@
                                        Foreground="{DynamicResource MutedTextBrush}" />
                         </StackPanel>
                         <Button Grid.Column="1"
-                                Content="âœ•"
+                                Content="✕"
                                 Classes="CaptionBtn"
                                 IsEnabled="{Binding CanSaveSettings}"
                                 Command="{Binding CloseSettingsDialogCommand}" />
@@ -1147,50 +1357,51 @@
                                   VerticalScrollBarVisibility="Auto"
                                   Padding="0,0,6,0">
                         <StackPanel Spacing="14">
-<Border Classes="ProfileSection">
-    <StackPanel Spacing="12">
+                            <Border Classes="ProfileSection">
+                                <StackPanel Spacing="12">
 
-        <Grid ColumnDefinitions="Auto,*"
-              ColumnSpacing="12">
+                                    <Grid ColumnDefinitions="Auto,*"
+                                          ColumnSpacing="12">
 
-            <Border Width="44"
-                    Height="44"
-                    CornerRadius="16"
-                    Background="{DynamicResource AccentGradientBrush}">
+                                        <Border Width="44"
+                                                Height="44"
+                                                CornerRadius="16"
+                                                Background="{DynamicResource AccentGradientBrush}">
 
-                <PathIcon Width="22"
-                          Height="22"
-                          Foreground="White"
-                          HorizontalAlignment="Center"
-                          VerticalAlignment="Center"
-                          Data="M12,1 L3,5 V11 C3,17 7,21 12,23 C17,21 21,17 21,11 V5 Z M10,16 L6,12 L8,10 L10,12 L16,6 L18,8 Z" />
-            </Border>
+                                            <PathIcon Width="22"
+                                                      Height="22"
+                                                      Foreground="White"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Data="M12,1 L3,5 V11 C3,17 7,21 12,23 C17,21 21,17 21,11 V5 Z M10,16 L6,12 L8,10 L10,12 L16,6 L18,8 Z" />
+                                        </Border>
 
-            <StackPanel Grid.Column="1"
-                        VerticalAlignment="Center"
-                        Spacing="4">
+                                        <StackPanel Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Spacing="4">
 
-                <TextBlock Text="Account &amp; Security"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="Account &amp; Security"
+                                                       FontSize="16"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextBrush}" />
 
-                <TextBlock Text="Manage your account and active devices"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           Foreground="{DynamicResource MutedTextBrush}" />
+                                            <TextBlock Text="Manage your account and active devices"
+                                                       FontSize="12"
+                                                       TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource MutedTextBrush}" />
 
-            </StackPanel>
-        </Grid>
+                                        </StackPanel>
+                                    </Grid>
 
-        <Button Classes="Primary"
-                Content="Manage account"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center"
-                Click="OnAccountSecurityClick" />
+                                    <Button Classes="Primary"
+                                            Content="Manage account"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            Click="OnAccountSecurityClick" />
 
-    </StackPanel>
-</Border>
+                                </StackPanel>
+                            </Border>
+
                             <!-- 1. Visual Customization (Accent, Theme) -->
                             <Border Classes="ProfileSection">
                                 <StackPanel Spacing="14">
@@ -1246,10 +1457,10 @@
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource MutedTextBrush}" />
                                         <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{Binding SelectedThemeIndex}">
-                                            <ComboBoxItem Content="ðŸ”® Dark Magic" />
-                                            <ComboBoxItem Content="ðŸŒŒ Midnight Blue" />
-                                            <ComboBoxItem Content="âš¡ Cyber Neon" />
-                                            <ComboBoxItem Content="ðŸŒ¸ Sakura Dream" />
+                                            <ComboBoxItem Content="🔮 Dark Magic" />
+                                            <ComboBoxItem Content="🌌 Midnight Blue" />
+                                            <ComboBoxItem Content="⚡ Cyber Neon" />
+                                            <ComboBoxItem Content="🌸 Sakura Dream" />
                                         </ComboBox>
                                     </StackPanel>
                                 </StackPanel>
@@ -1276,25 +1487,25 @@
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotBlue}"
-                                                    Content="ðŸ©µ Light Blue"
+                                                    Content="🩵 Light Blue"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Blue" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotPurple}"
-                                                    Content="ðŸ’œ Purple"
+                                                    Content="💜 Purple"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Purple" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotPink}"
-                                                    Content="ðŸŒ¸ Pink"
+                                                    Content="🌸 Pink"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Pink" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsMascotGreen}"
-                                                    Content="ðŸ’š Green"
+                                                    Content="💚 Green"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotColorCommand}"
                                                     CommandParameter="Green" />
@@ -1309,25 +1520,25 @@
                                         <WrapPanel Orientation="Horizontal">
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatNone}"
-                                                    Content="ðŸš« No Hat"
+                                                    Content="🚫 No Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="None" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatWitch}"
-                                                    Content="ðŸ§™â€â™€ï¸ Witch Hat"
+                                                    Content="🧙‍♀️ Witch Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Witch" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatLuffy}"
-                                                    Content="ðŸ‘’ Luffy Hat"
+                                                    Content="👒 Luffy Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Luffy" />
                                             <Button Classes="ChoiceChip"
                                                     Classes.selected="{Binding IsHatChristmas}"
-                                                    Content="ðŸŽ… Christmas Hat"
+                                                    Content="🎅 Christmas Hat"
                                                     Margin="0,0,8,8"
                                                     Command="{Binding SelectMascotHatCommand}"
                                                     CommandParameter="Christmas" />
@@ -1364,6 +1575,130 @@
                                     Command="{Binding SaveSettingsCommand}" />
                         </Grid>
                     </StackPanel>
+
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- Pinned messages dialog overlay (Telegram-style) -->
+        <Border Grid.Row="1"
+                ZIndex="102"
+                Background="#B0000000"
+                IsVisible="{Binding IsPinnedDialogOpen}">
+
+            <Border Width="480"
+                    MaxHeight="560"
+                    Margin="20"
+                    Padding="24"
+                    CornerRadius="24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushMagic}"
+                    BorderThickness="1">
+
+                <Grid RowDefinitions="Auto,*" RowSpacing="14">
+
+                    <!-- Header -->
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Border Width="34"
+                                    Height="34"
+                                    CornerRadius="12"
+                                    Background="{DynamicResource AccentGradientBrush}">
+                                <PathIcon Width="16"
+                                          Height="16"
+                                          Foreground="White"
+                                          Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z" />
+                            </Border>
+                            <StackPanel Spacing="1">
+                                <TextBlock Text="Pinned Messages"
+                                           FontSize="19"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding PinnedMessagesHeaderCountText}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MutedTextBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Button Grid.Column="1"
+                                Content="✕"
+                                Classes="CaptionBtn"
+                                Command="{Binding ClosePinnedDialogCommand}" />
+                    </Grid>
+
+                    <!-- Content -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="10">
+                            <ProgressBar IsIndeterminate="True"
+                                         IsVisible="{Binding IsLoadingPinnedMessages}"
+                                         Foreground="{DynamicResource NeonBrush}" />
+
+                            <TextBlock Text="No pinned messages in this chat yet."
+                                       FontSize="13"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,32"
+                                       IsVisible="{Binding !HasPinnedMessages}" />
+
+                            <ItemsControl ItemsSource="{Binding PinnedMessages}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:PinnedMessageItem">
+                                        <Border Margin="0,0,0,10"
+                                                Padding="14,12"
+                                                CornerRadius="18"
+                                                Background="{DynamicResource CardBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushMagic}"
+                                                BorderThickness="1">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding SenderLabel}"
+                                                               FontSize="13"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource NeonBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding DisplayMessageTime}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                                </Grid>
+
+                                                <TextBlock Text="{Binding DisplayContent}"
+                                                           FontSize="13"
+                                                           Foreground="{DynamicResource TextBrush}"
+                                                           TextWrapping="Wrap" />
+
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                    <TextBlock Text="{Binding PinnedByLabel}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MutedTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+
+                                                    <Button Grid.Column="1"
+                                                            Classes="SubtlePill"
+                                                            Content="Go to message"
+                                                            Padding="10,5"
+                                                            FontSize="11"
+                                                            Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).JumpToPinnedMessageCommand}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <Button Grid.Column="2"
+                                                            Classes="SubtlePill"
+                                                            Content="Unpin"
+                                                            Padding="10,5"
+                                                            FontSize="11"
+                                                            Command="{Binding #MainRoot.((vm:MainViewModel)DataContext).UnpinMessageByIdCommand}"
+                                                            CommandParameter="{Binding MessageId}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
 
                 </Grid>
             </Border>

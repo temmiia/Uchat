@@ -25,6 +25,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly MessagesApiClient _messagesApi = new();
     private readonly ChatSignalRClient _signalR = new();
     private readonly UsersApiClient _usersApi = new();
+    private readonly PinnedMessagesApiClient _pinsApi = new();
+
+    public Action<ChatMessage>? ScrollToMessageRequested { get; set; }
 
     public Func<Task<StreamWithFileName?>>? PickAvatarFileFunc { get; set; }
 
@@ -91,18 +94,27 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [NotifyPropertyChangedFor(nameof(ActiveProfileLocation))]
     [NotifyPropertyChangedFor(nameof(HasActiveProfileLocation))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileMemberSince))]
+    [NotifyPropertyChangedFor(nameof(IsViewedUserBlockBannerVisible))]
     private bool isViewingOwnProfile = true;
 
     public bool IsViewingOtherProfile => !IsViewingOwnProfile;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleBlockUser))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleBlockUserCommand))]
     private bool isLoadingViewedProfile;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleBlockUser))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleBlockUserCommand))]
+    private bool isTogglingBlockUser;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveProfileDisplayName))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileUsername))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileStatusMessage))]
     [NotifyPropertyChangedFor(nameof(HasActiveProfileStatusMessage))]
+    [NotifyPropertyChangedFor(nameof(ActiveProfilePresenceBrush))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileBannerBrush))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileMascotBadge))]
     [NotifyPropertyChangedFor(nameof(ActiveProfilePronouns))]
@@ -111,7 +123,32 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [NotifyPropertyChangedFor(nameof(HasActiveProfileLocation))]
     [NotifyPropertyChangedFor(nameof(ActiveProfileMemberSince))]
     [NotifyPropertyChangedFor(nameof(ViewedProfileBioDisplay))]
+    [NotifyPropertyChangedFor(nameof(IsViewedUserBlockedByMe))]
+    [NotifyPropertyChangedFor(nameof(HasViewedUserBlockedMe))]
+    [NotifyPropertyChangedFor(nameof(IsViewedUserBlockBannerVisible))]
+    [NotifyPropertyChangedFor(nameof(ViewedUserBlockBannerText))]
+    [NotifyPropertyChangedFor(nameof(CanToggleBlockUser))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleBlockUserCommand))]
     private UserProfileModel? viewedUserProfile;
+
+    public bool IsViewedUserBlockedByMe => ViewedUserProfile?.IsBlockedByMe == true;
+
+    public bool HasViewedUserBlockedMe => ViewedUserProfile?.HasBlockedMe == true;
+
+    public bool IsViewedUserBlockBannerVisible =>
+        IsViewingOtherProfile && (IsViewedUserBlockedByMe || HasViewedUserBlockedMe);
+
+    public string ViewedUserBlockBannerText => IsViewedUserBlockedByMe
+        ? "You have blocked this user. Unblock them to send messages."
+        : HasViewedUserBlockedMe
+            ? "This user has blocked you."
+            : "";
+
+    public bool CanToggleBlockUser =>
+        !IsTogglingBlockUser &&
+        !IsLoadingViewedProfile &&
+        ViewedUserProfile is not null &&
+        !string.IsNullOrWhiteSpace(ViewedUserProfile.Username);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveProfileAvatar))]
@@ -230,7 +267,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public IBrush ActiveProfilePresenceBrush => IsViewingOwnProfile
         ? OnlinePresenceBrush
-        : (SelectedConversation?.IsOnline == true ? OnlinePresenceBrush : OfflinePresenceBrush);
+        : (((ViewedUserProfile?.IsOnline ?? SelectedConversation?.IsOnline) == true)
+            ? OnlinePresenceBrush
+            : OfflinePresenceBrush);
 
     public string ActiveProfileMascotBadge
     {
@@ -371,6 +410,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     private ChatConversation? selectedConversation;
 
     [ObservableProperty]
+    private bool isSelectedChatBlockedByTarget;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CreateChatCommand))]
     private string newChatUsername = "";
 
@@ -462,6 +504,30 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     [NotifyCanExecuteChangedFor(nameof(LoadOlderMessagesCommand))]
     private bool hasMoreMessages;
 
+    // ============ PINNED MESSAGES STATE ============
+
+    public ObservableCollection<PinnedMessageItem> PinnedMessages { get; } = new();
+
+    [ObservableProperty]
+    private bool isPinnedDialogOpen;
+
+    [ObservableProperty]
+    private bool isLoadingPinnedMessages;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPinnedMessages))]
+    [NotifyPropertyChangedFor(nameof(PinnedMessagesCountText))]
+    [NotifyPropertyChangedFor(nameof(PinnedMessagesHeaderCountText))]
+    private PinnedMessageItem? latestPinnedMessage;
+
+    public bool HasPinnedMessages => PinnedMessages.Count > 0 && LatestPinnedMessage is not null;
+
+    public string PinnedMessagesCountText => PinnedMessages.Count <= 1
+        ? "Pinned Message"
+        : $"Pinned Messages ({PinnedMessages.Count})";
+
+    public string PinnedMessagesHeaderCountText => $"{PinnedMessages.Count} pinned";
+
     public MainViewModel()
     {
         _signalR.MessageReceived += OnMessageReceived;
@@ -470,7 +536,17 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.ConversationCreated += OnConversationCreated;
         _signalR.Reconnected += OnReconnected;
         _signalR.UserPresenceChanged += OnUserPresenceChanged;
+        _signalR.MessagePinned += OnMessagePinned;
+        _signalR.MessageUnpinned += OnMessageUnpinned;
+
         Messages.CollectionChanged += (_, _) => SyncTimelineItems();
+        PinnedMessages.CollectionChanged += (_, _) =>
+        {
+            LatestPinnedMessage = PinnedMessages.FirstOrDefault();
+            OnPropertyChanged(nameof(HasPinnedMessages));
+            OnPropertyChanged(nameof(PinnedMessagesCountText));
+            OnPropertyChanged(nameof(PinnedMessagesHeaderCountText));
+        };
     }
 
     public async Task InitializeAsync()
@@ -520,11 +596,18 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                     existing.DisplayName = conversation.DisplayName;
                     existing.AvatarUrl = conversation.AvatarUrl;
                     existing.TargetAvatarUrl = conversation.TargetAvatarUrl;
+                    existing.IsBlockedByMe = conversation.IsBlockedByMe;
+                    existing.HasBlockedMe = conversation.HasBlockedMe;
                     _ = LoadChatAvatarAsync(existing);
                 }
             }
 
             ApplyConversationFilter();
+
+            if (SelectedConversation is { } selected)
+            {
+                IsSelectedChatBlockedByTarget = !selected.IsGroup && selected.HasBlockedMe;
+            }
         }
         catch (Exception ex) { Status = $"Load error: {ex.Message}"; }
         finally { _refreshLock.Release(); }
@@ -739,6 +822,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         IsLoadingViewedProfile = true;
         AvatarUploadStatus = null;
         ProfileSaveStatus = null;
+        IsProfileSaveError = false;
         ViewedUserAvatar = chat.AvatarBitmap ?? GetDefaultAvatar();
         ViewedUserProfile = new UserProfileModel(
             AccountId: "",
@@ -746,7 +830,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             DisplayName: chat.DisplayName,
             AvatarUrl: chat.TargetAvatarUrl,
             Bio: null,
-            CreatedAtUtc: DateTime.UtcNow);
+            CreatedAtUtc: DateTime.UtcNow,
+            IsOnline: chat.IsOnline);
 
         try
         {
@@ -754,6 +839,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (profile != null)
             {
                 ViewedUserProfile = profile;
+                chat.IsBlockedByMe = profile.IsBlockedByMe;
+                chat.HasBlockedMe = profile.HasBlockedMe;
+
+                if (SelectedConversation?.ConversationId == chat.ConversationId)
+                {
+                    IsSelectedChatBlockedByTarget = profile.HasBlockedMe;
+                }
+
                 if (!string.IsNullOrWhiteSpace(profile.AvatarUrl))
                 {
                     var bytes = await _usersApi.DownloadAvatarBytesAsync(profile.AvatarUrl);
@@ -781,6 +874,76 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         IsProfileTabOpen = false;
         ProfileSaveStatus = null;
         AvatarUploadStatus = null;
+        IsProfileSaveError = false;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleBlockUser))]
+    private async Task ToggleBlockUserAsync()
+    {
+        var profile = ViewedUserProfile;
+        if (profile is null || string.IsNullOrWhiteSpace(profile.Username) || IsTogglingBlockUser)
+            return;
+
+        var wasBlocked = profile.IsBlockedByMe;
+        IsTogglingBlockUser = true;
+        IsProfileSaveError = false;
+        ProfileSaveStatus = wasBlocked ? "Unblocking user..." : "Blocking user...";
+
+        try
+        {
+            if (wasBlocked)
+            {
+                await _usersApi.UnblockUserAsync(profile.Username);
+            }
+            else
+            {
+                await _usersApi.BlockUserAsync(profile.Username);
+            }
+
+            var isBlockedNow = !wasBlocked;
+            if (ViewedUserProfile is not null &&
+                string.Equals(ViewedUserProfile.Username, profile.Username, StringComparison.OrdinalIgnoreCase))
+            {
+                ViewedUserProfile = profile with { IsBlockedByMe = isBlockedNow };
+            }
+
+            IsProfileSaveError = false;
+            ProfileSaveStatus = isBlockedNow
+                ? $"@{profile.Username} has been blocked."
+                : $"@{profile.Username} has been unblocked.";
+
+            var refreshed = await _usersApi.GetUserProfileAsync(profile.Username);
+            if (refreshed is not null &&
+                ViewedUserProfile is not null &&
+                string.Equals(ViewedUserProfile.Username, refreshed.Username, StringComparison.OrdinalIgnoreCase))
+            {
+                ViewedUserProfile = refreshed;
+
+                var chat = Conversations.FirstOrDefault(c =>
+                    !c.IsGroup &&
+                    string.Equals(c.TargetUsername, refreshed.Username, StringComparison.OrdinalIgnoreCase));
+
+                if (chat is not null)
+                {
+                    chat.IsBlockedByMe = refreshed.IsBlockedByMe;
+                    chat.HasBlockedMe = refreshed.HasBlockedMe;
+
+                    if (SelectedConversation?.ConversationId == chat.ConversationId)
+                    {
+                        IsSelectedChatBlockedByTarget = refreshed.HasBlockedMe;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            IsProfileSaveError = true;
+            ProfileSaveStatus = $"Action failed: {ex.Message}";
+        }
+        finally
+        {
+            IsTogglingBlockUser = false;
+        }
     }
 
     [RelayCommand]
@@ -1140,6 +1303,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             IsCreatingGroup = false;
         }
     }
+
     partial void OnSelectedThemeIndexChanged(int value)
     {
         if (value < 0 || value >= ThemeService.All.Count)
@@ -1150,8 +1314,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         SelectedAccentColor = theme.Accent;
     }
+
     partial void OnSelectedConversationChanged(ChatConversation? value)
     {
+        IsSelectedChatBlockedByTarget = value is not null && !value.IsGroup && value.HasBlockedMe;
         if (value is not null && IsProfileTabOpen)
         {
             IsProfileTabOpen = false;
@@ -1161,6 +1327,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         CancelEdit();
         _deleted.Clear();
         _edits.Clear();
+        PinnedMessages.Clear();
+        IsPinnedDialogOpen = false;
 
         HasMoreMessages = false;
         IsLoadingHistory = false;
@@ -1173,6 +1341,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         _ = LoadConversationAsync(value.ConversationId, version);
     }
+
     private static List<ChatMessage> MergeGroupedMessages(IEnumerable<MessageDateGroup> groups)
     {
         var mergedByDate = new Dictionary<DateOnly, List<ChatMessage>>();
@@ -1296,7 +1465,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = "Connected";
 
             if (SelectedConversation is { } currentChat)
+            {
                 RestoreEncryptedHistory(currentChat.ConversationId);
+                RefreshPinnedMessagesFromLocal();
+                _ = LoadPinnedMessagesAsync(conversationId, version);
+                _ = RefreshSelectedChatBlockStatusAsync(currentChat, version);
+            }
         }
         catch (Exception ex)
         {
@@ -1307,6 +1481,27 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             if (IsCurrentConversation(conversationId, version))
                 LoadOlderMessagesCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private async Task RefreshSelectedChatBlockStatusAsync(ChatConversation conversation, int version)
+    {
+        if (conversation.IsGroup || string.IsNullOrWhiteSpace(conversation.TargetUsername))
+            return;
+
+        try
+        {
+            var profile = await _usersApi.GetUserProfileAsync(conversation.TargetUsername);
+            if (profile is null || !IsCurrentConversation(conversation.ConversationId, version))
+                return;
+
+            conversation.IsBlockedByMe = profile.IsBlockedByMe;
+            conversation.HasBlockedMe = profile.HasBlockedMe;
+            IsSelectedChatBlockedByTarget = profile.HasBlockedMe;
+        }
+        catch
+        {
+            // Ігноруємо помилку фонової перевірки
         }
     }
 
@@ -1349,6 +1544,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
                     Messages.Insert(0, Prepare(message));
             }
 
+            RefreshPinnedMessagesFromLocal();
             HasMoreMessages = olderMessages.Count == PageSize;
         }
         catch (Exception ex)
@@ -1487,6 +1683,12 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         catch (Exception ex)
         {
             Status = $"Send error: {ex.Message}";
+            if (conversation is not null &&
+                (ex.Message.Contains("blocked", StringComparison.OrdinalIgnoreCase) ||
+                 ex.Message.Contains("403", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = RefreshSelectedChatBlockStatusAsync(conversation, _conversationVersion);
+            }
         }
     }
 
@@ -1521,6 +1723,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             message.SenderLabel = message.SenderAccountId;
         }
 
+        message.IsPinned = PinnedMessages.Any(p => p.MessageId == message.MessageId);
+
         return message;
     }
 
@@ -1536,7 +1740,10 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _edits[message.MessageId] = message;
         var existing = Messages.FirstOrDefault(m => m.MessageId == message.MessageId);
         if (existing is not null && (existing.EditedAtUtc ?? DateTime.MinValue) <= message.EditedAtUtc)
+        {
             Messages[Messages.IndexOf(existing)] = Prepare(message);
+            RefreshPinnedMessagesFromLocal();
+        }
     });
 
     private void OnMessageDeleted(MessageDeletedEvent message) => Dispatcher.UIThread.Post(() =>
@@ -1552,6 +1759,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         var existing = Messages.FirstOrDefault(m => m.MessageId == message.MessageId);
         if (existing is not null) Messages.Remove(existing);
         if (EditingMessage?.MessageId == message.MessageId) CancelEdit();
+        ApplyUnpinLocally(message.ConversationId, message.MessageId);
         LoadOlderMessagesCommand.NotifyCanExecuteChanged();
     });
 
@@ -1577,8 +1785,11 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (existing is not null)
             {
                 if (!existing.IsEncrypted)
+                {
                     Messages[Messages.IndexOf(existing)] =
                         Prepare(message);
+                    RefreshPinnedMessagesFromLocal();
+                }
 
                 return;
             }
@@ -1603,8 +1814,14 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Messages.Insert(insertIndex, prepared);
         }
 
+        if (prepared.IsPinned)
+        {
+            RefreshPinnedMessagesFromLocal();
+        }
+
         LoadOlderMessagesCommand.NotifyCanExecuteChanged();
     }
+
     private void OnReconnected()
     {
         Dispatcher.UIThread.Post(() =>
@@ -1647,6 +1864,9 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = "Reconnected";
 
             RestoreEncryptedHistory(conversation.ConversationId);
+            RefreshPinnedMessagesFromLocal();
+            _ = LoadPinnedMessagesAsync(conversation.ConversationId, version);
+            _ = RefreshSelectedChatBlockStatusAsync(conversation, version);
         }
         catch (Exception ex)
         {
@@ -1665,6 +1885,238 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     });
 
+    // ============ PINNED MESSAGES COMMANDS & LOGIC ============
+
+    [RelayCommand]
+    private void OpenPinnedDialog()
+    {
+        if (SelectedConversation is null)
+            return;
+
+        RefreshPinnedMessagesFromLocal();
+        IsPinnedDialogOpen = true;
+    }
+
+    [RelayCommand]
+    private void ClosePinnedDialog()
+    {
+        IsPinnedDialogOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task TogglePinMessageAsync(ChatMessage? message)
+    {
+        var conversation = SelectedConversation;
+        if (conversation is null || message is null || message.ConversationId != conversation.ConversationId)
+            return;
+
+        try
+        {
+            if (message.IsPinned)
+            {
+                await _pinsApi.UnpinMessageAsync(conversation.ConversationId, message.MessageId);
+                ApplyUnpinLocally(conversation.ConversationId, message.MessageId);
+                Status = "Message unpinned";
+            }
+            else
+            {
+                var created = await _pinsApi.PinMessageAsync(conversation.ConversationId, message.MessageId);
+                if (created is not null)
+                {
+                    ApplyPinLocally(created);
+                }
+                else
+                {
+                    await LoadPinnedMessagesAsync(conversation.ConversationId, _conversationVersion);
+                }
+
+                Status = "Message pinned";
+            }
+        }
+        catch (Exception ex)
+        {
+            Status = $"Pin error: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UnpinMessageByIdAsync(Guid messageId)
+    {
+        var conversation = SelectedConversation;
+        if (conversation is null || messageId == Guid.Empty)
+            return;
+
+        try
+        {
+            await _pinsApi.UnpinMessageAsync(conversation.ConversationId, messageId);
+            ApplyUnpinLocally(conversation.ConversationId, messageId);
+            Status = "Message unpinned";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Unpin error: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UnpinLatestMessageAsync()
+    {
+        if (LatestPinnedMessage is { } latest)
+        {
+            await UnpinMessageByIdAsync(latest.MessageId);
+        }
+    }
+
+    [RelayCommand]
+    private void JumpToPinnedMessage(PinnedMessageItem? item)
+    {
+        var targetId = item?.MessageId ?? LatestPinnedMessage?.MessageId;
+        if (!targetId.HasValue)
+            return;
+
+        IsPinnedDialogOpen = false;
+
+        var targetMessage = Messages.FirstOrDefault(m => m.MessageId == targetId.Value);
+        if (targetMessage is not null)
+        {
+            ScrollToMessageRequested?.Invoke(targetMessage);
+        }
+        else
+        {
+            Status = "Message is in older history — click 'Load older messages'";
+        }
+    }
+
+    private async Task LoadPinnedMessagesAsync(Guid conversationId, int version)
+    {
+        IsLoadingPinnedMessages = true;
+        try
+        {
+            var pins = await _pinsApi.GetPinnedMessagesAsync(conversationId);
+            if (!IsCurrentConversation(conversationId, version))
+                return;
+
+            PinnedMessages.Clear();
+            foreach (var pin in pins.OrderByDescending(p => p.PinnedAtUtc))
+            {
+                PinnedMessages.Add(BuildPinnedItem(pin));
+            }
+
+            SyncMessagePinnedFlags();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Pins] Failed to load pinned messages: {ex.Message}");
+        }
+        finally
+        {
+            if (IsCurrentConversation(conversationId, version))
+                IsLoadingPinnedMessages = false;
+        }
+    }
+
+    private PinnedMessageItem BuildPinnedItem(PinnedMessageResponse pin)
+    {
+        var localMsg = Messages.FirstOrDefault(m => m.MessageId == pin.MessageId);
+
+        var senderLabel = localMsg?.SenderLabel;
+        if (string.IsNullOrWhiteSpace(senderLabel))
+        {
+            senderLabel = string.Equals(pin.SenderAccountId, CurrentAccountId, StringComparison.Ordinal)
+                ? "You"
+                : (!string.IsNullOrWhiteSpace(pin.SenderDisplayName)
+                    ? pin.SenderDisplayName
+                    : (SelectedConversation?.Type == "Direct"
+                        ? SelectedConversation.DisplayName
+                        : pin.SenderAccountId));
+        }
+
+        var content = !string.IsNullOrWhiteSpace(pin.Content)
+            ? pin.Content
+            : localMsg?.Content;
+
+        var isPlaceholder = string.IsNullOrWhiteSpace(content);
+
+        return new PinnedMessageItem
+        {
+            PinId = pin.PinId,
+            ConversationId = pin.ConversationId,
+            MessageId = pin.MessageId,
+            PinnedByAccountId = pin.PinnedByAccountId,
+            PinnedByUsername = pin.PinnedByUsername,
+            PinnedByDisplayName = pin.PinnedByDisplayName,
+            PinnedAtUtc = pin.PinnedAtUtc,
+            SenderAccountId = pin.SenderAccountId,
+            SenderDisplayName = pin.SenderDisplayName,
+            MessageCreatedAtUtc = localMsg?.CreatedAtUtc ?? pin.MessageCreatedAtUtc,
+            SenderLabel = senderLabel,
+            DisplayContent = isPlaceholder ? "Encrypted message (not in local cache)" : content!,
+            IsEncryptedPlaceholder = isPlaceholder
+        };
+    }
+
+    private void RefreshPinnedMessagesFromLocal()
+    {
+        foreach (var item in PinnedMessages)
+        {
+            var localMsg = Messages.FirstOrDefault(m => m.MessageId == item.MessageId);
+            if (localMsg is not null && !string.IsNullOrWhiteSpace(localMsg.Content))
+            {
+                item.DisplayContent = localMsg.Content;
+                item.SenderLabel = localMsg.SenderLabel;
+                item.IsEncryptedPlaceholder = false;
+            }
+        }
+
+        SyncMessagePinnedFlags();
+    }
+
+    private void SyncMessagePinnedFlags()
+    {
+        var pinnedIds = PinnedMessages.Select(p => p.MessageId).ToHashSet();
+
+        for (var i = 0; i < Messages.Count; i++)
+        {
+            var msg = Messages[i];
+            var shouldBePinned = pinnedIds.Contains(msg.MessageId);
+            if (msg.IsPinned != shouldBePinned)
+            {
+                msg.IsPinned = shouldBePinned;
+            }
+        }
+    }
+
+    private void ApplyPinLocally(PinnedMessageResponse pin)
+    {
+        if (SelectedConversation?.ConversationId != pin.ConversationId)
+            return;
+
+        var existing = PinnedMessages.FirstOrDefault(p => p.MessageId == pin.MessageId);
+        if (existing is not null)
+            PinnedMessages.Remove(existing);
+
+        PinnedMessages.Insert(0, BuildPinnedItem(pin));
+        SyncMessagePinnedFlags();
+    }
+
+    private void ApplyUnpinLocally(Guid conversationId, Guid messageId)
+    {
+        if (SelectedConversation?.ConversationId != conversationId)
+            return;
+
+        var existing = PinnedMessages.FirstOrDefault(p => p.MessageId == messageId);
+        if (existing is not null)
+            PinnedMessages.Remove(existing);
+
+        SyncMessagePinnedFlags();
+    }
+
+    private void OnMessagePinned(PinnedMessageResponse pin) =>
+        Dispatcher.UIThread.Post(() => ApplyPinLocally(pin));
+
+    private void OnMessageUnpinned(Guid conversationId, Guid messageId) =>
+        Dispatcher.UIThread.Post(() => ApplyUnpinLocally(conversationId, messageId));
+
     public async ValueTask DisposeAsync()
     {
         await StopEncryptionAsync();
@@ -1674,6 +2126,8 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.ConversationCreated -= OnConversationCreated;
         _signalR.Reconnected -= OnReconnected;
         _signalR.UserPresenceChanged -= OnUserPresenceChanged;
+        _signalR.MessagePinned -= OnMessagePinned;
+        _signalR.MessageUnpinned -= OnMessageUnpinned;
 
         await _signalR.DisposeAsync();
     }

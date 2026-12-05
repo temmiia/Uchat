@@ -16,7 +16,11 @@ public sealed record UserProfileModel(
     string? MascotColor = null,
     string? MascotHat = null,
     string? AccentColor = null,
-    Dictionary<string, string?>? CustomPreferences = null
+    Dictionary<string, string?>? CustomPreferences = null,
+    bool IsOnline = false,
+    DateTime? LastSeenAtUtc = null,
+    bool IsBlockedByMe = false,
+    bool HasBlockedMe = false
 );
 
 public sealed record UpdateProfileRequestModel(
@@ -29,4 +33,12 @@ public sealed record UpdateProfileRequestModel(
     string? MascotHat = null,
     string? AccentColor = null,
     Dictionary<string, string?>? CustomPreferences = null
+);
+
+public sealed record BlockedUserModel(
+    string AccountId,
+    string Username,
+    string DisplayName,
+    string? AvatarUrl,
+    DateTime BlockedAtUtc
 );

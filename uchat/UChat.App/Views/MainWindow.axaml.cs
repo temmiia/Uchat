@@ -19,6 +19,12 @@ public partial class MainWindow : Window
         var viewModel = new MainViewModel();
         DataContext = viewModel;
 
+        viewModel.ScrollToMessageRequested = message =>
+        {
+            var container = MessagesItemsControl.ContainerFromItem(message);
+            container?.BringIntoView();
+        };
+
         viewModel.PickAvatarFileFunc = async () =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -68,12 +74,10 @@ public partial class MainWindow : Window
             Close();
         }
     }
-
     private void OnMessageContextRequested(object? sender, ContextRequestedEventArgs e)
     {
         if (sender is Control control &&
-            control.DataContext is Models.ChatMessage message &&
-            !message.IsOwnMessage)
+            control.DataContext is not Models.ChatMessage)
         {
             e.Handled = true;
         }

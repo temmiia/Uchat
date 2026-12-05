@@ -62,4 +62,7 @@ public sealed partial class ChatConversation : ObservableObject
     public IBrush StatusTextBrush => IsOnline ? OnlineGreenBrush : OfflineGrayBrush;
 
     public override string ToString() => DisplayName;
+
+    public bool IsBlockedByMe { get; set; }
+    public bool HasBlockedMe { get; set; }
 }

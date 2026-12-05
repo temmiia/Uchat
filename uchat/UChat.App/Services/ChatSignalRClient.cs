@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR.Client;
 using UChat.App.Models;
+using System.Text.Json;
 
 namespace UChat.App.Services;
 
@@ -19,6 +20,8 @@ public sealed class ChatSignalRClient : IAsyncDisposable
     public event Action? Reconnected;
     public event Action? EncryptedDeliveryAvailable;
     public event Action<string, bool>? UserPresenceChanged;
+    public event Action<PinnedMessageResponse>? MessagePinned;
+    public event Action<Guid, Guid>? MessageUnpinned;
 
     public ChatSignalRClient()
     {
@@ -44,6 +47,22 @@ public sealed class ChatSignalRClient : IAsyncDisposable
         _connection.On<MessageDeletedEvent>("MessageDeleted", message =>
         {
             MessageDeleted?.Invoke(message);
+        });
+        
+        _connection.On<PinnedMessageResponse>("MessagePinned", pin =>
+        {
+            MessagePinned?.Invoke(pin);
+        });
+
+        _connection.On<JsonElement>("MessageUnpinned", payload =>
+        {
+            if (payload.TryGetProperty("conversationId", out var convProp) &&
+                payload.TryGetProperty("messageId", out var msgProp) &&
+                Guid.TryParse(convProp.GetString(), out var conversationId) &&
+                Guid.TryParse(msgProp.GetString(), out var messageId))
+            {
+                MessageUnpinned?.Invoke(conversationId, messageId);
+            }
         });
 
         _connection.On<Guid>("ConversationCreated", _ =>

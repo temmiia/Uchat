@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -116,6 +117,50 @@ public sealed class UsersApiClient
             JsonOptions,
             cancellationToken)
             ?? throw new InvalidOperationException("Failed to read user profile response.");
+    }
+    public async Task<IReadOnlyList<BlockedUserModel>> GetBlockedUsersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var request = CreateRequest(HttpMethod.Get, "api/users/blocks");
+        using var response = await Http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response);
+
+        return await response.Content.ReadFromJsonAsync<List<BlockedUserModel>>(
+            JsonOptions,
+            cancellationToken)
+            ?? [];
+    }
+
+    public async Task BlockUserAsync(
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        var clean = username.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(clean))
+            throw new ArgumentException("Username is required.", nameof(username));
+
+        using var request = CreateRequest(
+            HttpMethod.Post,
+            $"api/users/{Uri.EscapeDataString(clean)}/block");
+
+        using var response = await Http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response);
+    }
+
+    public async Task UnblockUserAsync(
+        string username,
+        CancellationToken cancellationToken = default)
+    {
+        var clean = username.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(clean))
+            throw new ArgumentException("Username is required.", nameof(username));
+
+        using var request = CreateRequest(
+            HttpMethod.Delete,
+            $"api/users/{Uri.EscapeDataString(clean)}/block");
+
+        using var response = await Http.SendAsync(request, cancellationToken);
+        await EnsureSuccessAsync(response);
     }
 
     public async Task<byte[]?> DownloadAvatarBytesAsync(

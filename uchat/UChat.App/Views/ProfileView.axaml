@@ -23,6 +23,22 @@
             <Setter Property="Background" Value="#36285A"/>
             <Setter Property="Foreground" Value="White"/>
         </Style>
+
+        <!-- Danger / Block pill button -->
+        <Style Selector="Button.DangerPill">
+            <Setter Property="Background" Value="#26FF6B6B"/>
+            <Setter Property="Foreground" Value="#FF6B6B"/>
+            <Setter Property="BorderBrush" Value="#66FF6B6B"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.DangerPill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3DFF6B6B"/>
+            <Setter Property="Foreground" Value="#FF8E8E"/>
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*">
@@ -156,7 +172,6 @@
                                            IsVisible="{Binding HasActiveProfileStatusMessage}" />
                             </StackPanel>
 
-
                             <!-- Change Avatar button (Own profile only) -->
                             <StackPanel Grid.Column="2"
                                         Margin="0,50,0,0"
@@ -172,9 +187,59 @@
                                            Foreground="{DynamicResource MutedTextBrush}"
                                            HorizontalAlignment="Center" />
                             </StackPanel>
+
+                            <!-- Block / Unblock user button (Other user profile only) -->
+                            <StackPanel Grid.Column="2"
+                                        Margin="0,50,0,0"
+                                        Spacing="4"
+                                        HorizontalAlignment="Right"
+                                        IsVisible="{Binding IsViewingOtherProfile}">
+                                <Button Classes="DangerPill"
+                                        IsVisible="{Binding !IsViewedUserBlockedByMe}"
+                                        IsEnabled="{Binding CanToggleBlockUser}"
+                                        Command="{Binding ToggleBlockUserCommand}"
+                                        ToolTip.Tip="Block this user">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Width="13"
+                                                  Height="13"
+                                                  Foreground="#FF6B6B"
+                                                  Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8 0-1.85.63-3.55 1.69-4.9L16.9 18.31C15.55 19.37 13.85 20 12 20zm6.31-3.1L7.1 5.69C8.45 4.63 10.15 4 12 4c4.42 0 8 3.58 8 8 0 1.85-.63 3.55-1.69 4.9z" />
+                                        <TextBlock Text="Block User" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button Classes="SubtlePill"
+                                        IsVisible="{Binding IsViewedUserBlockedByMe}"
+                                        IsEnabled="{Binding CanToggleBlockUser}"
+                                        Command="{Binding ToggleBlockUserCommand}"
+                                        ToolTip.Tip="Unblock this user">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Width="13"
+                                                  Height="13"
+                                                  Foreground="{DynamicResource NeonBrush}"
+                                                  Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                                        <TextBlock Text="Unblock User" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Grid>
 
-                        <!-- Upload / Save Status Banner -->
+                        <!-- Block Status Banner (Other user profile) -->
+                        <Border Margin="20,0,20,16"
+                                Padding="14,10"
+                                CornerRadius="14"
+                                Background="#26FF6B6B"
+                                BorderBrush="#66FF6B6B"
+                                BorderThickness="1"
+                                IsVisible="{Binding IsViewedUserBlockBannerVisible}">
+                            <TextBlock Text="{Binding ViewedUserBlockBannerText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#FF8E8E"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <!-- Upload / Save / Block Status Banner -->
                         <Border Margin="20,0,20,16"
                                 Padding="14,10"
                                 CornerRadius="14"
@@ -351,7 +416,7 @@
                         </StackPanel>
                     </Border>
 
-                        <!-- 2. Account Metadata Footer -->
+                    <!-- 2. Account Metadata Footer -->
                     <Border Classes="ProfileSection">
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                             <StackPanel Grid.Column="0" Spacing="2">
