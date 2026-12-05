@@ -238,7 +238,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             var color = IsViewingOwnProfile ? SelectedMascotColor : (ViewedUserProfile?.MascotColor ?? "Blue");
             var hat = IsViewingOwnProfile ? SelectedMascotHat : (ViewedUserProfile?.MascotHat ?? "None");
-            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} Ã¢â‚¬Â¢ {hat}";
+            return hat == "None" ? $"Mascot: {color}" : $"Mascot: {color} • {hat}";
         }
     }
 
@@ -361,6 +361,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<ChatConversation> Conversations { get; } = new();
     public ObservableCollection<ChatConversation> FilteredConversations { get; } = new();
     public ObservableCollection<ChatMessage> Messages { get; } = new();
+    public ObservableCollection<object> TimelineItems { get; } = new();
 
     [ObservableProperty]
     private string searchText = "";
@@ -469,6 +470,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         _signalR.ConversationCreated += OnConversationCreated;
         _signalR.Reconnected += OnReconnected;
         _signalR.UserPresenceChanged += OnUserPresenceChanged;
+        Messages.CollectionChanged += (_, _) => SyncTimelineItems();
     }
 
     public async Task InitializeAsync()
@@ -973,7 +975,6 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(profile.MascotHat))
             SelectMascotHat(profile.MascotHat);
 
-        // ÃÂ¡ÃÂ½ÃÂ°Ã‘â€¡ÃÂ°ÃÂ»ÃÂ° Ã‘â€šÃÂµÃÂ¼ÃÂ°, ÃÂ¿ÃÂ¾Ã‘â€šÃÂ¾ÃÂ¼ ÃÂ°ÃÂºÃ‘â€ ÃÂµÃÂ½Ã‘â€š ÃÂ¿ÃÂ¾ÃÂ²ÃÂµÃ‘â‚¬Ã‘â€¦ ÃÂ½ÃÂµÃ‘â€˜ (ÃÂ¸ÃÂ½ÃÂ°Ã‘â€¡ÃÂµ Ã‘â€šÃÂµÃÂ¼ÃÂ° ÃÂ·ÃÂ°Ã‘â€šÃ‘â‚¬Ã‘â€˜Ã‘â€š Ã‘ÂÃÂ¾Ã‘â€¦Ã‘â‚¬ÃÂ°ÃÂ½Ã‘â€˜ÃÂ½ÃÂ½Ã‘â€¹ÃÂ¹ ÃÂ°ÃÂºÃ‘â€ ÃÂµÃÂ½Ã‘â€š)
         SelectedThemeIndex = ThemeService.IndexOf(profile.Theme);
 
         if (!string.IsNullOrWhiteSpace(profile.AccentColor))
@@ -1172,6 +1173,97 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         _ = LoadConversationAsync(value.ConversationId, version);
     }
+    private static List<ChatMessage> MergeGroupedMessages(IEnumerable<MessageDateGroup> groups)
+    {
+        var mergedByDate = new Dictionary<DateOnly, List<ChatMessage>>();
+        var unparsed = new List<ChatMessage>();
+
+        foreach (var group in groups)
+        {
+            if (group.Messages is null || group.Messages.Count == 0)
+                continue;
+
+            if (group.TryGetDateOnly(out var date))
+            {
+                if (!mergedByDate.TryGetValue(date, out var list))
+                {
+                    list = new List<ChatMessage>();
+                    mergedByDate[date] = list;
+                }
+
+                list.AddRange(group.Messages);
+            }
+            else
+            {
+                unparsed.AddRange(group.Messages);
+            }
+        }
+
+        return mergedByDate
+            .OrderBy(kvp => kvp.Key)
+            .SelectMany(kvp => kvp.Value.OrderBy(m => m.CreatedAtUtc).ThenBy(m => m.MessageId))
+            .Concat(unparsed.OrderBy(m => m.CreatedAtUtc).ThenBy(m => m.MessageId))
+            .ToList();
+    }
+
+    private void SyncTimelineItems()
+    {
+        var desired = new List<object>(Messages.Count + 8);
+        var existingSeparators = TimelineItems
+            .OfType<DateSeparatorItem>()
+            .GroupBy(s => s.Date)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        DateOnly? currentDate = null;
+
+        foreach (var message in Messages)
+        {
+            var localDateTime = DateTime.SpecifyKind(message.CreatedAtUtc, DateTimeKind.Utc).ToLocalTime();
+            var messageDate = DateOnly.FromDateTime(localDateTime);
+
+            if (currentDate != messageDate)
+            {
+                currentDate = messageDate;
+                var separator = existingSeparators.TryGetValue(messageDate, out var existingSep)
+                    ? existingSep
+                    : new DateSeparatorItem(messageDate);
+
+                desired.Add(separator);
+            }
+
+            desired.Add(message);
+        }
+
+        var desiredSet = new HashSet<object>(desired, ReferenceEqualityComparer.Instance);
+        for (var i = TimelineItems.Count - 1; i >= 0; i--)
+        {
+            if (!desiredSet.Contains(TimelineItems[i]))
+                TimelineItems.RemoveAt(i);
+        }
+
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i >= TimelineItems.Count)
+            {
+                TimelineItems.Add(desired[i]);
+            }
+            else if (!ReferenceEquals(TimelineItems[i], desired[i]))
+            {
+                var existingIndex = TimelineItems.IndexOf(desired[i]);
+                if (existingIndex > i)
+                {
+                    TimelineItems.Move(existingIndex, i);
+                }
+                else
+                {
+                    TimelineItems.Insert(i, desired[i]);
+                }
+            }
+        }
+
+        while (TimelineItems.Count > desired.Count)
+            TimelineItems.RemoveAt(TimelineItems.Count - 1);
+    }
 
     private async Task LoadConversationAsync(
         Guid conversationId,
@@ -1186,17 +1278,19 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (!IsCurrentConversation(conversationId, version))
                 return;
 
-            var history = await _messagesApi.GetMessagesAsync(
+            var groupedHistory = await _messagesApi.GetGroupedMessagesAsync(
                 conversationId,
                 limit: PageSize);
 
             if (!IsCurrentConversation(conversationId, version))
                 return;
 
+            var history = MergeGroupedMessages(groupedHistory);
+
             Messages.Clear();
             HasMoreMessages = history.Count == PageSize;
 
-            foreach (var message in history.OrderBy(m => m.CreatedAtUtc))
+            foreach (var message in history)
                 AddMessage(message);
 
             Status = "Connected";
@@ -1234,13 +1328,15 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 
         try
         {
-            var olderMessages = await _messagesApi.GetMessagesAsync(
+            var groupedOlder = await _messagesApi.GetGroupedMessagesAsync(
                 conversation.ConversationId,
                 limit: PageSize,
                 beforeUtc: oldestMessage.CreatedAtUtc);
 
             if (!IsCurrentConversation(conversation.ConversationId, version))
                 return;
+
+            var olderMessages = MergeGroupedMessages(groupedOlder);
 
             var existingIds = Messages
                 .Select(m => m.MessageId)
@@ -1393,6 +1489,7 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = $"Send error: {ex.Message}";
         }
     }
+
     private ChatMessage Prepare(ChatMessage message)
     {
         if (!message.IsEncrypted && _edits.TryGetValue(
@@ -1492,7 +1589,19 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         }
 
-        Messages.Add(Prepare(message));
+        var prepared = Prepare(message);
+        if (Messages.Count == 0 || Messages[^1].CreatedAtUtc <= prepared.CreatedAtUtc)
+        {
+            Messages.Add(prepared);
+        }
+        else
+        {
+            var insertIndex = 0;
+            while (insertIndex < Messages.Count && Messages[insertIndex].CreatedAtUtc <= prepared.CreatedAtUtc)
+                insertIndex++;
+
+            Messages.Insert(insertIndex, prepared);
+        }
 
         LoadOlderMessagesCommand.NotifyCanExecuteChanged();
     }
@@ -1521,16 +1630,18 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
             if (!IsCurrentConversation(conversation.ConversationId, version))
                 return;
 
-            var history = await _messagesApi.GetMessagesAsync(
+            var groupedHistory = await _messagesApi.GetGroupedMessagesAsync(
                 conversation.ConversationId,
                 limit: PageSize);
 
             if (!IsCurrentConversation(conversation.ConversationId, version))
                 return;
 
+            var history = MergeGroupedMessages(groupedHistory);
+
             Messages.Clear();
             HasMoreMessages = history.Count == PageSize;
-            foreach (var message in history.OrderBy(m => m.CreatedAtUtc))
+            foreach (var message in history)
                 AddMessage(message);
 
             Status = "Reconnected";
@@ -1569,10 +1680,3 @@ public partial class MainViewModel : ObservableObject, IAsyncDisposable
 }
 
 public sealed record StreamWithFileName(Stream Stream, string FileName);
-
-
-
-
-
-
-

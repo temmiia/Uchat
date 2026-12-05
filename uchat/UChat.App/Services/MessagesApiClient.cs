@@ -11,6 +11,64 @@ namespace UChat.App.Services;
 
 public sealed class MessagesApiClient
 {
+    public static string GetLocalIanaTimeZoneId()
+    {
+        var local = TimeZoneInfo.Local;
+        if (local.HasIanaId)
+            return local.Id;
+
+        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(local.Id, out var ianaId))
+            return ianaId;
+
+        return "UTC";
+    }
+
+    public async Task<List<MessageDateGroup>> GetGroupedMessagesAsync(
+        Guid conversationId,
+        int limit = 50,
+        DateTime? beforeUtc = null,
+        DateTime? afterUtc = null,
+        string? timeZoneId = null)
+    {
+        var tz = string.IsNullOrWhiteSpace(timeZoneId)
+            ? GetLocalIanaTimeZoneId()
+            : timeZoneId;
+
+        var url = $"api/conversations/{conversationId:D}/messages/grouped" +
+                  $"?timeZoneId={Uri.EscapeDataString(tz)}&limit={limit}";
+
+        if (beforeUtc.HasValue)
+        {
+            var before = beforeUtc.Value
+                .ToUniversalTime()
+                .ToString("O", CultureInfo.InvariantCulture);
+
+            url += $"&before={Uri.EscapeDataString(before)}";
+        }
+
+        if (afterUtc.HasValue)
+        {
+            var after = afterUtc.Value
+                .ToUniversalTime()
+                .ToString("O", CultureInfo.InvariantCulture);
+
+            url += $"&after={Uri.EscapeDataString(after)}";
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, NetworkConfig.GetApiUri(url));
+
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue(
+                "Bearer", AuthSession.AccessToken);
+
+        using var response = await NetworkConfig.Http.SendAsync(request);
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content
+            .ReadFromJsonAsync<List<MessageDateGroup>>() ?? new();
+    }
+
     public async Task<List<ChatMessage>> GetMessagesAsync(
         Guid conversationId,
         int limit = 50,

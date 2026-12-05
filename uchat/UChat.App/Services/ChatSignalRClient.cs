@@ -116,6 +116,20 @@ public sealed class ChatSignalRClient : IAsyncDisposable
             Guid.NewGuid().ToString("N"),
             DateTime.UtcNow);
 
+    public Task<List<MessageDateGroup>> GetGroupedMessagesAsync(
+        Guid conversationId,
+        string? timeZoneId = null,
+        int limit = 50,
+        DateTime? beforeUtc = null,
+        DateTime? afterUtc = null) =>
+        _connection.InvokeAsync<List<MessageDateGroup>>(
+            "GetGroupedMessages",
+            conversationId,
+            timeZoneId ?? MessagesApiClient.GetLocalIanaTimeZoneId(),
+            limit,
+            beforeUtc,
+            afterUtc);
+
     public async ValueTask DisposeAsync()
     {
         await _connectLock.WaitAsync();
@@ -130,4 +144,3 @@ public sealed class ChatSignalRClient : IAsyncDisposable
         }
     }
 }
-

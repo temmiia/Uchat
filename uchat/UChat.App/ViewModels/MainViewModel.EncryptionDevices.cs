@@ -141,6 +141,9 @@ public partial class MainViewModel
 
                     verify.Click += async (_, _) =>
                     {
+                        if (!OperatingSystem.IsWindows())
+                            return;
+
                         verify.IsEnabled = false;
 
                         try
